@@ -1,13 +1,16 @@
 package ai.openclaw.app.ui.chat
 
 import ai.openclaw.app.MainViewModel
+import ai.openclaw.app.VoiceCaptureMode
 import ai.openclaw.app.gatewayTalkSetupDescriptionText
 import ai.openclaw.app.i18n.nativeString
+import ai.openclaw.app.i18n.nativeText
 import ai.openclaw.app.i18n.resolveNativeTextResource
 import ai.openclaw.app.requiresSetup
 import ai.openclaw.app.ui.FoldAwarePrompt
 import ai.openclaw.app.ui.design.ClawTheme
 import android.Manifest
+import android.content.Context
 import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -29,9 +32,12 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import kotlinx.coroutines.launch
 
 internal enum class ChatRealtimeTalkLaunch {
+  AlreadyStarted,
   RequestPermission,
   ShowSetupMessage,
   StartTalk,
@@ -59,23 +65,95 @@ internal fun TalkMicrophoneButton(
 internal fun resolveChatRealtimeTalkLaunch(
   hasMicPermission: Boolean,
   requiresSetup: Boolean,
+  talkActive: Boolean = false,
 ): ChatRealtimeTalkLaunch =
   when {
+    talkActive -> ChatRealtimeTalkLaunch.AlreadyStarted
     !hasMicPermission -> ChatRealtimeTalkLaunch.RequestPermission
     requiresSetup -> ChatRealtimeTalkLaunch.ShowSetupMessage
     else -> ChatRealtimeTalkLaunch.StartTalk
   }
 
 @Composable
-internal fun rememberChatRealtimeTalkLauncher(viewModel: MainViewModel): () -> Unit {
+internal fun rememberChatRealtimeTalkLauncher(viewModel: MainViewModel): (MainViewModel.AssistantTalkStartRequest?) -> Unit {
   val context = LocalContext.current
+  val lifecycleOwner = LocalLifecycleOwner.current
   val talkSetupReadiness by viewModel.talkSetupReadiness.collectAsState()
   val currentTalkSetup by rememberUpdatedState(talkSetupReadiness.launch)
-  val failureNotice by viewModel.talkFailureNotice.collectAsState()
-  val setupMessage by viewModel.pendingTalkSetupMessage.collectAsState()
+  ChatTalkNotice(viewModel)
   val showSetupMessage = {
     viewModel.showTalkSetupMessage(gatewayTalkSetupDescriptionText(currentTalkSetup))
   }
+  val startTalk = {
+    if (currentTalkSetup.requiresSetup) {
+      showSetupMessage()
+    } else {
+      viewModel.ensureTalkStarted()
+    }
+  }
+  val scope = rememberCoroutineScope()
+  val requestMicPermission =
+    rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
+      // The ViewModel keeps permission ownership through rotation, but never through process death.
+      val request = viewModel.takeTalkPermissionRequest()
+      // An empty result is a canceled prompt. Only an explicit denial can offer Settings.
+      when (result[Manifest.permission.RECORD_AUDIO]) {
+        true -> {
+          if (request != null && lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
+            if (request.assistantRequest == null || viewModel.isAssistantTalkStartCurrent(request.assistantRequest)) {
+              startTalk()
+            } else {
+              viewModel.showTalkSetupMessage(nativeText("Invoke the assistant again to start Talk."))
+            }
+          }
+        }
+
+        false -> {
+          scope.launch { viewModel.showSettingsForPermanentDenials(result) }
+        }
+
+        null -> {
+          // Canceled prompt: nothing to do.
+        }
+      }
+    }
+
+  return launch@{ assistantRequest ->
+    if (assistantRequest != null && !viewModel.isAssistantTalkStartCurrent(assistantRequest)) return@launch
+    // Enabling is idempotent even while capture startup is still in flight.
+    when (
+      resolveChatRealtimeTalkLaunch(
+        hasMicPermission = context.hasRecordAudioPermission(),
+        requiresSetup = talkSetupReadiness.launch.requiresSetup,
+        talkActive = viewModel.voiceCaptureMode.value == VoiceCaptureMode.TalkMode,
+      )
+    ) {
+      ChatRealtimeTalkLaunch.AlreadyStarted -> {
+        return@launch
+      }
+
+      ChatRealtimeTalkLaunch.RequestPermission -> {
+        if (viewModel.beginTalkPermissionRequest(assistantRequest)) {
+          requestMicPermission.launch(arrayOf(Manifest.permission.RECORD_AUDIO))
+        }
+      }
+
+      ChatRealtimeTalkLaunch.ShowSetupMessage -> {
+        showSetupMessage()
+      }
+
+      ChatRealtimeTalkLaunch.StartTalk -> {
+        startTalk()
+      }
+    }
+  }
+}
+
+/** The same Talk failures remain visible when an external launch encounters onboarding. */
+@Composable
+internal fun ChatTalkNotice(viewModel: MainViewModel) {
+  val failureNotice by viewModel.talkFailureNotice.collectAsState()
+  val setupMessage by viewModel.pendingTalkSetupMessage.collectAsState()
   val shownFailure = failureNotice
   val shownSetup = setupMessage
   (shownFailure?.text ?: shownSetup?.resolveNativeTextResource())?.let { message ->
@@ -95,27 +173,6 @@ internal fun rememberChatRealtimeTalkLauncher(viewModel: MainViewModel): () -> U
       },
     )
   }
-  val scope = rememberCoroutineScope()
-  val requestMicPermission =
-    rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
-      // An empty result is a canceled prompt. Only an explicit denial can offer Settings.
-      when (result[Manifest.permission.RECORD_AUDIO]) {
-        true -> if (currentTalkSetup.requiresSetup) showSetupMessage() else viewModel.setTalkModeEnabled(true)
-        false -> scope.launch { viewModel.showSettingsForPermanentDenials(result) }
-        null -> Unit
-      }
-    }
-
-  return {
-    when (
-      resolveChatRealtimeTalkLaunch(
-        hasMicPermission = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED,
-        requiresSetup = talkSetupReadiness.launch.requiresSetup,
-      )
-    ) {
-      ChatRealtimeTalkLaunch.RequestPermission -> requestMicPermission.launch(arrayOf(Manifest.permission.RECORD_AUDIO))
-      ChatRealtimeTalkLaunch.ShowSetupMessage -> showSetupMessage()
-      ChatRealtimeTalkLaunch.StartTalk -> viewModel.setTalkModeEnabled(true)
-    }
-  }
 }
+
+private fun Context.hasRecordAudioPermission(): Boolean = ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED

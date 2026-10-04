@@ -79,6 +79,8 @@ class ChatRealtimeTalkTest {
       if (request.method == "talk.session.create") """{"relaySessionId":"late-grant"}""" else null
     }
     runBlocking { gateway.connect(methods = setOf("agents.list", "talk.session.create", "talk.session.appendAudio")) }
+    // Talk starts are admitted only after onboarding, like the real chat screen.
+    prefs.setOnboardingCompleted(true)
     requestMicrophone()
     composeRule.mainClock.advanceTimeBy(25_000)
     composeRule.runOnUiThread {
@@ -114,9 +116,9 @@ class ChatRealtimeTalkTest {
       requester.activate(activity)
       model.attachRuntimeUi(activity, requester)
     }
-    var startTalk: () -> Unit = {}
+    var startTalk: (MainViewModel.AssistantTalkStartRequest?) -> Unit = {}
     composeRule.setContent { startTalk = rememberChatRealtimeTalkLauncher(model) }
-    composeRule.runOnIdle { startTalk() }
+    composeRule.runOnIdle { startTalk(null) }
   }
 
   private fun deliverMicrophoneResult(grant: Int?) {
