@@ -672,9 +672,12 @@ Secret answer fields mask typed or pasted values and request password input with
 Set OpenClaw as the default digital assistant in Android **Settings → Apps →
 Default apps → Digital assistant app** (the path varies by device). Invoking the
 standard assistant gesture or a hardware/headset assistant button with no prompt
-opens OpenClaw's current Chat and starts **Talk**, using the same microphone,
-Gateway, and voice-provider flow as the Talk button. Invoking it again leaves an
-active Talk conversation running.
+opens OpenClaw's current Chat.
+
+To also start **Talk** from that invocation, turn on **Settings → Voice →
+Assistant gesture starts Talk** in OpenClaw. It is off by default. When it is on,
+the invocation uses the same microphone, Gateway, and voice-provider flow as the
+Talk button, and invoking it again leaves an active Talk conversation running.
 
 Prompt-bearing App Actions such as "Hey Google, ask OpenClaw `<prompt>`" continue
 to place the prompt in the chat composer without auto-sending it. An ordinary
@@ -682,7 +685,8 @@ app launch does not start Talk.
 
 OpenClaw handles both Android `ACTION_ASSIST` (system assist) and
 `ACTION_VOICE_COMMAND` (native voice commands, including compatible Bluetooth
-headset assistant buttons). Both open the same current Chat and start Talk.
+headset assistant buttons). Both open the same current Chat and, with the
+setting above, start Talk.
 Headset voice-command resolution is separate from the phone's assistant gesture;
 if Android offers a voice-command chooser, select OpenClaw there as well. OEM
 button settings can still determine which assistant receives the invocation.
@@ -700,6 +704,7 @@ the launch request and say why; finish setup and invoke the assistant again.
 Leaving the foreground cancels an unfinished launch, and a cold launch waits
 briefly for the Gateway rather than keeping a microphone request queued
 indefinitely. Time spent in the microphone permission prompt does not count
+against that wait.
 
 <Note>
 App Actions availability depends on the device, Google Play Services version, and whether the user has set OpenClaw as the default assistant app.

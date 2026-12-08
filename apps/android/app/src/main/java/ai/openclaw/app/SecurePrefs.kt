@@ -117,6 +117,7 @@ class SecurePrefs(
     private const val preferredAudioInputDeviceKey = "voice.preferredAudioInputDevice"
     private const val voiceWakeEnabledKey = "voiceWake.enabled"
     private const val voiceWakeWordsKey = "voiceWake.triggerWords"
+    private const val assistantStartsTalkKey = "voice.assistantStartsTalk"
     private const val appearanceTextScaleKey = "appearance.textScale"
     private const val appearanceThemeModeKey = "appearance.themeMode"
     private const val appearanceThemeFamilyKey = "appearance.themeFamily"
@@ -265,6 +266,9 @@ class SecurePrefs(
 
   private val _speakerEnabled = MutableStateFlow(plainPrefs.getBoolean("voice.speakerEnabled", true))
   val speakerEnabled: StateFlow<Boolean> = _speakerEnabled
+
+  private val _assistantStartsTalk = MutableStateFlow(plainPrefs.getBoolean(assistantStartsTalkKey, false))
+  val assistantStartsTalk: StateFlow<Boolean> = _assistantStartsTalk
 
   private val _preferredCameraFacing =
     MutableStateFlow(plainPrefs.getString(preferredCameraFacingKey, null).takeIf { it == "back" } ?: "front")
@@ -785,6 +789,8 @@ class SecurePrefs(
   fun setVoiceWakeWords(words: List<String>) = _voiceWakeWords.persistStringList(voiceWakeWordsKey, VoiceWakePreferences.sanitizeTriggerWords(words))
 
   fun setSpeakerEnabled(value: Boolean) = _speakerEnabled.persistBoolean("voice.speakerEnabled", value)
+
+  fun setAssistantStartsTalk(value: Boolean) = _assistantStartsTalk.persistBoolean(assistantStartsTalkKey, value)
 
   fun setPreferredCameraFacing(value: String) = _preferredCameraFacing.persistString(preferredCameraFacingKey, value.takeIf { it == "back" } ?: "front")
 

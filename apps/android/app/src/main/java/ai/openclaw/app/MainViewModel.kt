@@ -715,6 +715,7 @@ class MainViewModel internal constructor(
   val installedAppsSharingEnabled: StateFlow<Boolean> = prefs.installedAppsSharingEnabled
   val accessibilityControlEnabled: StateFlow<Boolean> = prefs.accessibilityControlEnabled
   val speakerEnabled: StateFlow<Boolean> = prefs.speakerEnabled
+  val assistantStartsTalk: StateFlow<Boolean> = prefs.assistantStartsTalk
   val preferredAudioInputDevice: StateFlow<String?> = prefs.preferredAudioInputDevice
   val voiceWakeEnabled: StateFlow<Boolean> = prefs.voiceWakeEnabled
   val voiceWakeWords: StateFlow<List<String>> = prefs.voiceWakeWords
@@ -1081,7 +1082,7 @@ class MainViewModel internal constructor(
     talkStartWindowMillis: Long = assistantTalkStartWindowMillis,
   ) {
     _requestedHomeDestination.value = HomeDestination.Chat
-    if (request.startsTalk) {
+    if (request.startsTalk && prefs.assistantStartsTalk.value) {
       if (talkStartWindowMillis <= 0) {
         clearAssistantTalkStart()
         showAssistantTalkStartRefusal(AssistantTalkStartRefusal.Expired)
@@ -1379,6 +1380,8 @@ class MainViewModel internal constructor(
   }
 
   fun setSpeakerEnabled(enabled: Boolean): Unit = ensureRuntime().setSpeakerEnabled(enabled)
+
+  fun setAssistantStartsTalk(enabled: Boolean): Unit = prefs.setAssistantStartsTalk(enabled)
 
   fun setPreferredAudioInputDevice(key: String?): Unit = ensureRuntime().setPreferredAudioInputDevice(key)
 

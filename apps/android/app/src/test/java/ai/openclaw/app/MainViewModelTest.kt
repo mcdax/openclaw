@@ -181,6 +181,22 @@ class MainViewModelTest {
   }
 
   @Test
+  fun assistantGestureOnlyOpensChatUnlessTalkStartIsEnabled() {
+    val (viewModel, prefs) = createViewModel(assistantStartsTalk = false)
+    viewModel.setForeground(true)
+    prefs.setOnboardingCompleted(true)
+    for (action in listOf(Intent.ACTION_ASSIST, Intent.ACTION_VOICE_COMMAND)) {
+      viewModel.handleAssistantLaunch(requireNotNull(parseAssistantLaunchIntent(Intent(action))))
+      assertEquals(HomeDestination.Chat, viewModel.requestedHomeDestination.value)
+      assertNull(viewModel.pendingAssistantTalkStart.value)
+      assertNull(viewModel.pendingTalkSetupMessage.value)
+    }
+    viewModel.setAssistantStartsTalk(true)
+    viewModel.handleAssistantLaunch(requireNotNull(parseAssistantLaunchIntent(Intent(Intent.ACTION_ASSIST))))
+    assertNotNull(viewModel.pendingAssistantTalkStart.value)
+  }
+
+  @Test
   fun systemAssistantTalkRequestReplacesPendingAndIsConsumedOnce() {
     val (viewModel, _) = createViewModel()
     val request = requireNotNull(parseAssistantLaunchIntent(Intent(Intent.ACTION_ASSIST)))
@@ -786,6 +802,7 @@ class MainViewModelTest {
     resolveShareMimeType: (Uri) -> String? = { null },
     shareLaunchCapacity: Int = MAX_PENDING_CHAT_SHARES,
     isKeyguardLocked: () -> Boolean = { false },
+    assistantStartsTalk: Boolean = true,
   ): Pair<MainViewModel, SecurePrefs> {
     val app = RuntimeEnvironment.getApplication() as NodeApp
     val prefs =
@@ -797,6 +814,7 @@ class MainViewModelTest {
             Context.MODE_PRIVATE,
           ),
       )
+    prefs.setAssistantStartsTalk(assistantStartsTalk)
     return (
       MainViewModel(
         app = app,

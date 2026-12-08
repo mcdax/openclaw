@@ -649,6 +649,7 @@ private fun VoiceSettingsScreen(
   val context = LocalContext.current
   val dictationAvailable = remember(context) { isOnDeviceDictationAvailable(context) }
   val speakerEnabled by viewModel.speakerEnabled.collectAsState()
+  val assistantStartsTalk by viewModel.assistantStartsTalk.collectAsState()
   val preferredAudioInputDevice by viewModel.preferredAudioInputDevice.collectAsState()
   val voiceCaptureMode by viewModel.voiceCaptureMode.collectAsState()
   val activeAudioInputDevicePreference by viewModel.activeAudioInputDevicePreference.collectAsState()
@@ -774,6 +775,19 @@ private fun VoiceSettingsScreen(
           Text(text = notice, style = ClawTheme.type.caption, color = ClawTheme.colors.textMuted)
         }
       }
+      Text(text = nativeString("Assistant"), style = ClawTheme.type.section, color = ClawTheme.colors.text)
+      SettingsTogglePanel(
+        rows =
+          listOf(
+            SettingsToggleRow(
+              title = nativeString("Assistant gesture starts Talk"),
+              subtitle = nativeString("When OpenClaw is the default digital assistant, the assistant gesture or headset button opens Chat and starts Talk. Off: it only opens Chat."),
+              icon = Icons.Default.GraphicEq,
+              checked = assistantStartsTalk,
+              onCheckedChange = viewModel::setAssistantStartsTalk,
+            ),
+          ),
+      )
       Text(text = nativeString("Talk Provider Setup"), style = ClawTheme.type.section, color = ClawTheme.colors.text)
       VoiceSetupReadinessRow(title = nativeString("Realtime Talk"), state = talkSetupReadiness.realtimeTalk, icon = Icons.Default.GraphicEq)
       Text(text = nativeString("Microphone"), style = ClawTheme.type.section, color = ClawTheme.colors.text)

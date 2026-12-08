@@ -20,6 +20,17 @@ class SecurePrefsTest {
     )
 
   @Test
+  fun assistantTalkStartIsOptInAndSurvivesReconstruction() {
+    val context = RuntimeEnvironment.getApplication()
+    val plainPrefs = context.getSharedPreferences("openclaw.node", Context.MODE_PRIVATE)
+    plainPrefs.edit().clear().commit()
+    val prefs = testPrefs(context)
+    assertFalse(prefs.assistantStartsTalk.value)
+    prefs.setAssistantStartsTalk(true)
+    assertTrue(testPrefs(context).assistantStartsTalk.value)
+  }
+
+  @Test
   fun textSizeDefaultsTo100AndEveryWebStopSurvivesReconstruction() {
     val context = RuntimeEnvironment.getApplication()
     val plainPrefs = context.getSharedPreferences("openclaw.node", Context.MODE_PRIVATE)
