@@ -357,8 +357,7 @@ class MainViewModel internal constructor(
     return withTimeoutOrNull(remaining) {
       val runtime = ensureRuntime()
       if (runtime.voiceCaptureMode.value == VoiceCaptureMode.TalkMode) return@withTimeoutOrNull true
-      // Connection and failure must come from one snapshot, not separately published projections.
-      runtime.gatewayConnectionDisplay.first { it.isConnected || it.problem != null }.isConnected
+      runtime.gatewayConnectionDisplay.first { it.isConnected || it.problem?.stopsReconnecting == true }.isConnected
     } == true
   }
 

@@ -11,8 +11,10 @@ import android.net.Uri
 import android.os.Looper
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModelStore
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.yield
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -287,6 +289,44 @@ class MainViewModelTest {
         store.clear()
         bindNodeRuntimeTestFixture(app, previousRuntime)
         closeNodeRuntimeTestFixture(runtime)
+      }
+    }
+
+  @Test
+  fun assistantTalkWaitsThroughRetainedRetryableProblemUntilConnected() =
+    runBlocking {
+      val (viewModel, prefs) = createViewModel()
+      prefs.setOnboardingCompleted(true)
+      withFixtureRuntime(viewModel, prefs) { display ->
+        display.value =
+          GatewayConnectionDisplay(
+            isConnected = false,
+            statusText = "Reconnecting…",
+            problem = GatewayConnectionProblem("NETWORK_UNREACHABLE", "Could not reach the Gateway.", "unreachable", null, null, pauseReconnect = false, retryable = true),
+          )
+        viewModel.handleAssistantLaunch(requireNotNull(parseAssistantLaunchIntent(Intent(Intent.ACTION_VOICE_COMMAND))))
+        val admission = async { viewModel.awaitAssistantTalkReady(requireNotNull(viewModel.pendingAssistantTalkStart.value)) }
+        yield()
+        assertFalse(admission.isCompleted)
+        display.value = GatewayConnectionDisplay(isConnected = true, statusText = "Connected", problem = null)
+        assertTrue(admission.await())
+      }
+    }
+
+  @Test
+  fun assistantTalkStopsWaitingOnProblemThatPausesReconnect() =
+    runBlocking {
+      val (viewModel, prefs) = createViewModel()
+      prefs.setOnboardingCompleted(true)
+      withFixtureRuntime(viewModel, prefs) { display ->
+        display.value =
+          GatewayConnectionDisplay(
+            isConnected = false,
+            statusText = "Offline",
+            problem = GatewayConnectionProblem("AUTH_TOKEN_MISMATCH", "Token mismatch", null, null, null, pauseReconnect = true, retryable = false),
+          )
+        viewModel.handleAssistantLaunch(requireNotNull(parseAssistantLaunchIntent(Intent(Intent.ACTION_VOICE_COMMAND))))
+        assertFalse(viewModel.awaitAssistantTalkReady(requireNotNull(viewModel.pendingAssistantTalkStart.value)))
       }
     }
 
@@ -675,6 +715,25 @@ class MainViewModelTest {
     assertNotNull(intent)
     assertEquals(NodeForegroundService::class.java.name, intent?.component?.className)
     assertEquals("ai.openclaw.app.action.RESUME", intent?.action)
+  }
+
+  private suspend fun withFixtureRuntime(
+    viewModel: MainViewModel,
+    prefs: SecurePrefs,
+    block: suspend (MutableStateFlow<GatewayConnectionDisplay>) -> Unit,
+  ) {
+    val app = RuntimeEnvironment.getApplication() as NodeApp
+    val previousRuntime = app.peekRuntime()
+    val runtime = NodeRuntime(app, prefs, NodeRuntimeMode.ScreenshotFixture)
+    val store = ViewModelStore().apply { put("assistant", viewModel) }
+    bindNodeRuntimeTestFixture(app, runtime)
+    try {
+      block(ReflectionHelpers.getField(runtime, "_gatewayConnectionDisplay"))
+    } finally {
+      store.clear()
+      bindNodeRuntimeTestFixture(app, previousRuntime)
+      closeNodeRuntimeTestFixture(runtime)
+    }
   }
 
   private fun createViewModel(
