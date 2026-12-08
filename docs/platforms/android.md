@@ -694,11 +694,12 @@ communication route when capture ends. This entrypoint does not handle ordinary
 media controls.
 
 Talk still requires completed app setup, a reachable paired Gateway, a configured
-Talk provider, and microphone permission. Android's foreground and device-unlock
-requirements apply. Setup or connection failures consume the launch request;
-finish setup and invoke the assistant again. Leaving the foreground cancels an
-unfinished launch, and a cold launch waits briefly for the Gateway rather than
-keeping a microphone request queued indefinitely.
+Talk provider, and microphone permission. Android's foreground requirement
+applies, and the device must be unlocked. Setup or connection failures consume
+the launch request and say why; finish setup and invoke the assistant again.
+Leaving the foreground cancels an unfinished launch, and a cold launch waits
+briefly for the Gateway rather than keeping a microphone request queued
+indefinitely. Time spent in the microphone permission prompt does not count
 
 <Note>
 App Actions availability depends on the device, Google Play Services version, and whether the user has set OpenClaw as the default assistant app.
