@@ -82,8 +82,6 @@ class ChatRealtimeTalkTest {
       if (request.method == "talk.session.create") """{"relaySessionId":"late-grant"}""" else null
     }
     runBlocking { gateway.connect(methods = setOf("agents.list", "talk.session.create", "talk.session.appendAudio")) }
-    // Talk starts are admitted only after onboarding, like the real chat screen.
-    prefs.setOnboardingCompleted(true)
     requestMicrophone()
     composeRule.mainClock.advanceTimeBy(25_000)
     composeRule.runOnUiThread {

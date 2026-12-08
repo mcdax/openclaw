@@ -1318,8 +1318,7 @@ class MainViewModel internal constructor(
     val runtime = ensureRuntime()
     // Capture ownership is assigned before the asynchronous Talk startup completes.
     if (runtime.voiceCaptureMode.value == VoiceCaptureMode.TalkMode) return
-    // UI projections can still be catching up when a cold assistant launch becomes ready.
-    if (!prefs.onboardingCompleted.value || !runtime.gatewayConnectionDisplay.value.isConnected) {
+    if (!runtime.gatewayConnectionDisplay.value.isConnected) {
       showTalkSetupMessage(nativeText("Gateway not connected"))
       return
     }

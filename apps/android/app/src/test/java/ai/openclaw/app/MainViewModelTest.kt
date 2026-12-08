@@ -331,6 +331,18 @@ class MainViewModelTest {
     }
 
   @Test
+  fun talkTapWhileGatewayDisconnectedShowsMessageWithoutStartingTalk() =
+    runBlocking {
+      val (viewModel, prefs) = createViewModel()
+      withFixtureRuntime(viewModel, prefs) { display ->
+        display.value = GatewayConnectionDisplay(isConnected = false, statusText = "Offline", problem = null)
+        viewModel.ensureTalkStarted()
+        assertNotNull(viewModel.pendingTalkSetupMessage.value)
+        assertEquals(VoiceCaptureMode.Off, viewModel.voiceCaptureMode.value)
+      }
+    }
+
+  @Test
   fun expiredVoiceRequestDoesNotInitializeRuntime() =
     runBlocking {
       val (viewModel, prefs) = createViewModel()
