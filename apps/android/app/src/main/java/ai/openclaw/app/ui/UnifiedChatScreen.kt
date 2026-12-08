@@ -1,7 +1,6 @@
 package ai.openclaw.app.ui
 
 import ai.openclaw.app.MainViewModel
-import ai.openclaw.app.i18n.nativeText
 import ai.openclaw.app.ui.chat.ChatScreen
 import ai.openclaw.app.ui.chat.rememberChatRealtimeTalkLauncher
 import ai.openclaw.app.ui.design.ClawScaffold
@@ -40,10 +39,9 @@ internal fun UnifiedChatShellScreen(
     lifecycleOwner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
       viewModel.pendingAssistantTalkStart.collectLatest { request ->
         if (request == null) return@collectLatest
-        val ready = viewModel.awaitAssistantTalkReady(request)
-        // Consume before permission/setup admission; failures must never replay after setup.
+        val refusal = viewModel.awaitAssistantTalkRefusal(request)
         if (viewModel.consumeAssistantTalkStart(request)) {
-          if (ready) currentStartTalk(request) else viewModel.showTalkSetupMessage(nativeText("Gateway not connected"))
+          if (refusal == null) currentStartTalk(request) else viewModel.showAssistantTalkStartRefusal(refusal)
         }
       }
     }

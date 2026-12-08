@@ -323,10 +323,20 @@ class MainViewModel internal constructor(
     val epoch: Long = 0,
   )
 
+  internal enum class AssistantTalkStartRefusal(
+    val message: NativeText?,
+  ) {
+    Superseded(null),
+    Expired(nativeText("Invoke the assistant again to start Talk.")),
+    SetupIncomplete(nativeText("Finish setup to start Talk.")),
+    GatewayUnavailable(nativeText("Gateway not connected")),
+  }
+
   private var assistantTalkStartEpoch = 0L
 
   internal class TalkPermissionRequest(
     val assistantRequest: AssistantTalkStartRequest?,
+    val promptedAt: Long = SystemClock.elapsedRealtime(),
   )
 
   private var talkPermissionRequest: TalkPermissionRequest? = null
@@ -337,9 +347,24 @@ class MainViewModel internal constructor(
     return !alreadyPending
   }
 
-  internal fun takeTalkPermissionRequest(): TalkPermissionRequest? = talkPermissionRequest.also { talkPermissionRequest = null }
+  internal fun takeTalkPermissionRequest(): TalkPermissionRequest? {
+    val taken = talkPermissionRequest ?: return null
+    talkPermissionRequest = null
+    val promptMillis = SystemClock.elapsedRealtime() - taken.promptedAt
+    return TalkPermissionRequest(taken.assistantRequest?.let { AssistantTalkStartRequest(it.deadline + promptMillis, it.epoch) }, taken.promptedAt)
+  }
 
-  internal fun isAssistantTalkStartCurrent(request: AssistantTalkStartRequest): Boolean = request.epoch == assistantTalkStartEpoch && request.deadline > SystemClock.elapsedRealtime() && foreground && prefs.onboardingCompleted.value
+  internal fun assistantTalkStartRefusal(request: AssistantTalkStartRequest): AssistantTalkStartRefusal? =
+    when {
+      request.epoch != assistantTalkStartEpoch || !foreground -> AssistantTalkStartRefusal.Superseded
+      !prefs.onboardingCompleted.value -> AssistantTalkStartRefusal.SetupIncomplete
+      request.deadline <= SystemClock.elapsedRealtime() -> AssistantTalkStartRefusal.Expired
+      else -> null
+    }
+
+  internal fun showAssistantTalkStartRefusal(refusal: AssistantTalkStartRefusal) {
+    refusal.message?.let(::showTalkSetupMessage)
+  }
 
   private val pendingAssistantTalkStartMutable = MutableStateFlow<AssistantTalkStartRequest?>(null)
   internal val pendingAssistantTalkStart: StateFlow<AssistantTalkStartRequest?> = pendingAssistantTalkStartMutable
@@ -351,14 +376,17 @@ class MainViewModel internal constructor(
 
   internal fun consumeAssistantTalkStart(request: AssistantTalkStartRequest): Boolean = pendingAssistantTalkStartMutable.compareAndSet(request, null)
 
-  internal suspend fun awaitAssistantTalkReady(request: AssistantTalkStartRequest): Boolean {
+  internal suspend fun awaitAssistantTalkRefusal(request: AssistantTalkStartRequest): AssistantTalkStartRefusal? {
+    if (!prefs.onboardingCompleted.value) return AssistantTalkStartRefusal.SetupIncomplete
     val remaining = request.deadline - SystemClock.elapsedRealtime()
-    if (remaining <= 0 || !prefs.onboardingCompleted.value) return false
-    return withTimeoutOrNull(remaining) {
-      val runtime = ensureRuntime()
-      if (runtime.voiceCaptureMode.value == VoiceCaptureMode.TalkMode) return@withTimeoutOrNull true
-      runtime.gatewayConnectionDisplay.first { it.isConnected || it.problem?.stopsReconnecting == true }.isConnected
-    } == true
+    if (remaining <= 0) return AssistantTalkStartRefusal.Expired
+    val connected =
+      withTimeoutOrNull(remaining) {
+        val runtime = ensureRuntime()
+        if (runtime.voiceCaptureMode.value == VoiceCaptureMode.TalkMode) return@withTimeoutOrNull true
+        runtime.gatewayConnectionDisplay.first { it.isConnected || it.problem?.stopsReconnecting == true }.isConnected
+      } == true
+    return if (connected) null else AssistantTalkStartRefusal.GatewayUnavailable
   }
 
   private val _requestedHomeDestination = MutableStateFlow<HomeDestination?>(null)
@@ -1052,7 +1080,7 @@ class MainViewModel internal constructor(
     if (request.startsTalk) {
       if (talkStartWindowMillis <= 0) {
         clearAssistantTalkStart()
-        showTalkSetupMessage(nativeText("Invoke the assistant again to start Talk."))
+        showAssistantTalkStartRefusal(AssistantTalkStartRefusal.Expired)
         return
       }
       // Keep only the latest invocation, with its own bounded admission window. Never persist microphone intent.

@@ -1,7 +1,6 @@
 package ai.openclaw.app.ui
 
 import ai.openclaw.app.MainViewModel
-import ai.openclaw.app.i18n.nativeText
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
@@ -25,7 +24,7 @@ fun RootScreen(viewModel: MainViewModel) {
     lifecycleOwner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
       viewModel.pendingAssistantTalkStart.filterNotNull().collect { request ->
         if (!viewModel.onboardingCompleted.value && viewModel.consumeAssistantTalkStart(request)) {
-          viewModel.showTalkSetupMessage(nativeText("Gateway not connected"))
+          viewModel.showAssistantTalkStartRefusal(MainViewModel.AssistantTalkStartRefusal.SetupIncomplete)
         }
       }
     }

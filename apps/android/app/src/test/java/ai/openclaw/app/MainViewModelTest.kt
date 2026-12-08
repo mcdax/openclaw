@@ -3,6 +3,7 @@ package ai.openclaw.app
 import ai.openclaw.app.chat.ChatComposerOwner
 import ai.openclaw.app.gateway.GatewayRegistryEntry
 import ai.openclaw.app.gateway.GatewayRegistryEntryKind
+import ai.openclaw.app.i18n.NativeText
 import ai.openclaw.app.ui.chat.ChatComposerStateStore
 import ai.openclaw.app.ui.chat.PendingAttachment
 import android.content.Context
@@ -228,10 +229,12 @@ class MainViewModelTest {
     val latest = requireNotNull(viewModel.pendingAssistantTalkStart.value)
     assertEquals(original.deadline + 14_000, latest.deadline)
     ShadowSystemClock.advanceBy(Duration.ofSeconds(2))
-    assertFalse(viewModel.isAssistantTalkStartCurrent(original))
-    assertTrue(viewModel.isAssistantTalkStartCurrent(latest))
+    assertEquals(MainViewModel.AssistantTalkStartRefusal.Expired, viewModel.assistantTalkStartRefusal(original))
+    assertNull(viewModel.assistantTalkStartRefusal(latest))
     assertFalse(viewModel.consumeAssistantTalkStart(original))
-    assertTrue(requireNotNull(viewModel.takeTalkPermissionRequest()).assistantRequest === latest)
+    val permitted = requireNotNull(requireNotNull(viewModel.takeTalkPermissionRequest()).assistantRequest)
+    assertEquals(latest.epoch, permitted.epoch)
+    assertEquals(latest.deadline + 2_000, permitted.deadline)
     assertNull(viewModel.takeTalkPermissionRequest())
     assertTrue(viewModel.consumeAssistantTalkStart(latest))
     assertFalse(viewModel.consumeAssistantTalkStart(latest))
@@ -246,7 +249,7 @@ class MainViewModelTest {
       talkStartWindowMillis = remainingAssistantTalkStartWindow(20_000L, nowMillis = 620_000L),
     )
     assertNull(viewModel.pendingAssistantTalkStart.value)
-    assertNotNull(viewModel.pendingTalkSetupMessage.value)
+    assertEquals(MainViewModel.AssistantTalkStartRefusal.Expired.message, viewModel.pendingTalkSetupMessage.value)
     assertFalse(viewModel.runtimeInitialized.value)
   }
 
@@ -256,7 +259,7 @@ class MainViewModelTest {
       val (viewModel, prefs) = createViewModel()
       viewModel.handleAssistantLaunch(requireNotNull(parseAssistantLaunchIntent(Intent(Intent.ACTION_ASSIST))))
       val pending = requireNotNull(viewModel.pendingAssistantTalkStart.value)
-      assertFalse(viewModel.awaitAssistantTalkReady(pending))
+      assertEquals(MainViewModel.AssistantTalkStartRefusal.SetupIncomplete, viewModel.awaitAssistantTalkRefusal(pending))
       assertTrue(viewModel.consumeAssistantTalkStart(pending))
       prefs.setOnboardingCompleted(true)
       assertNull(viewModel.pendingAssistantTalkStart.value)
@@ -282,7 +285,7 @@ class MainViewModelTest {
           )
         // main derives isConnected from this display, so admission must not wait for another projection.
         viewModel.handleAssistantLaunch(requireNotNull(parseAssistantLaunchIntent(Intent(Intent.ACTION_VOICE_COMMAND))))
-        assertTrue(viewModel.awaitAssistantTalkReady(requireNotNull(viewModel.pendingAssistantTalkStart.value)))
+        assertNull(viewModel.awaitAssistantTalkRefusal(requireNotNull(viewModel.pendingAssistantTalkStart.value)))
         viewModel.ensureTalkStarted()
         assertNull(viewModel.pendingTalkSetupMessage.value)
       } finally {
@@ -305,11 +308,11 @@ class MainViewModelTest {
             problem = GatewayConnectionProblem("NETWORK_UNREACHABLE", "Could not reach the Gateway.", "unreachable", null, null, pauseReconnect = false, retryable = true),
           )
         viewModel.handleAssistantLaunch(requireNotNull(parseAssistantLaunchIntent(Intent(Intent.ACTION_VOICE_COMMAND))))
-        val admission = async { viewModel.awaitAssistantTalkReady(requireNotNull(viewModel.pendingAssistantTalkStart.value)) }
+        val admission = async { viewModel.awaitAssistantTalkRefusal(requireNotNull(viewModel.pendingAssistantTalkStart.value)) }
         yield()
         assertFalse(admission.isCompleted)
         display.value = GatewayConnectionDisplay(isConnected = true, statusText = "Connected", problem = null)
-        assertTrue(admission.await())
+        assertNull(admission.await())
       }
     }
 
@@ -326,7 +329,7 @@ class MainViewModelTest {
             problem = GatewayConnectionProblem("AUTH_TOKEN_MISMATCH", "Token mismatch", null, null, null, pauseReconnect = true, retryable = false),
           )
         viewModel.handleAssistantLaunch(requireNotNull(parseAssistantLaunchIntent(Intent(Intent.ACTION_VOICE_COMMAND))))
-        assertFalse(viewModel.awaitAssistantTalkReady(requireNotNull(viewModel.pendingAssistantTalkStart.value)))
+        assertEquals(MainViewModel.AssistantTalkStartRefusal.GatewayUnavailable, viewModel.awaitAssistantTalkRefusal(requireNotNull(viewModel.pendingAssistantTalkStart.value)))
       }
     }
 
@@ -347,7 +350,7 @@ class MainViewModelTest {
     runBlocking {
       val (viewModel, prefs) = createViewModel()
       prefs.setOnboardingCompleted(true)
-      assertFalse(viewModel.awaitAssistantTalkReady(MainViewModel.AssistantTalkStartRequest(deadline = 0)))
+      assertEquals(MainViewModel.AssistantTalkStartRefusal.Expired, viewModel.awaitAssistantTalkRefusal(MainViewModel.AssistantTalkStartRequest(deadline = 0)))
       assertFalse(viewModel.runtimeInitialized.value)
     }
 
@@ -371,9 +374,10 @@ class MainViewModelTest {
     val request = requireNotNull(viewModel.pendingAssistantTalkStart.value)
     assertTrue(viewModel.consumeAssistantTalkStart(request))
     assertTrue(viewModel.beginTalkPermissionRequest(request))
-    assertTrue(viewModel.isAssistantTalkStartCurrent(request))
+    assertNull(viewModel.assistantTalkStartRefusal(request))
     viewModel.setForeground(false)
-    assertFalse(viewModel.isAssistantTalkStartCurrent(requireNotNull(viewModel.takeTalkPermissionRequest()).assistantRequest!!))
+    assertEquals(MainViewModel.AssistantTalkStartRefusal.Superseded, viewModel.assistantTalkStartRefusal(requireNotNull(requireNotNull(viewModel.takeTalkPermissionRequest()).assistantRequest)))
+    assertNull(MainViewModel.AssistantTalkStartRefusal.Superseded.message)
     assertNull(viewModel.takeTalkPermissionRequest())
   }
 
@@ -385,11 +389,37 @@ class MainViewModelTest {
     val expired = MainViewModel.AssistantTalkStartRequest(deadline = 0)
     assertTrue(viewModel.beginTalkPermissionRequest(expired))
     assertFalse(viewModel.beginTalkPermissionRequest(expired))
-    assertFalse(viewModel.isAssistantTalkStartCurrent(expired))
-    assertTrue(requireNotNull(viewModel.takeTalkPermissionRequest()).assistantRequest === expired)
+    assertEquals(MainViewModel.AssistantTalkStartRefusal.Expired, viewModel.assistantTalkStartRefusal(expired))
+    assertEquals(MainViewModel.AssistantTalkStartRefusal.Expired, viewModel.assistantTalkStartRefusal(requireNotNull(requireNotNull(viewModel.takeTalkPermissionRequest()).assistantRequest)))
     assertNull(viewModel.takeTalkPermissionRequest())
     // A restored ViewModel has no permission owner and cannot act on a restored result.
     assertNull(createViewModel().first.takeTalkPermissionRequest())
+  }
+
+  @Test
+  fun microphonePromptTimeDoesNotConsumeTheAssistantStartWindow() {
+    val (viewModel, prefs) = createViewModel()
+    viewModel.setForeground(true)
+    prefs.setOnboardingCompleted(true)
+    viewModel.handleAssistantLaunch(requireNotNull(parseAssistantLaunchIntent(Intent(Intent.ACTION_ASSIST))))
+    val request = requireNotNull(viewModel.pendingAssistantTalkStart.value)
+    assertTrue(viewModel.consumeAssistantTalkStart(request))
+    ShadowSystemClock.advanceBy(Duration.ofSeconds(10))
+    assertTrue(viewModel.beginTalkPermissionRequest(request))
+    ShadowSystemClock.advanceBy(Duration.ofSeconds(30))
+    assertEquals(MainViewModel.AssistantTalkStartRefusal.Expired, viewModel.assistantTalkStartRefusal(request))
+    assertNull(viewModel.assistantTalkStartRefusal(requireNotNull(requireNotNull(viewModel.takeTalkPermissionRequest()).assistantRequest)))
+  }
+
+  @Test
+  fun incompleteSetupRefusalExplainsSetupInsteadOfGateway() {
+    val (viewModel, _) = createViewModel()
+    viewModel.setForeground(true)
+    viewModel.handleAssistantLaunch(requireNotNull(parseAssistantLaunchIntent(Intent(Intent.ACTION_ASSIST))))
+    val refusal = viewModel.assistantTalkStartRefusal(requireNotNull(viewModel.pendingAssistantTalkStart.value))
+    assertEquals(MainViewModel.AssistantTalkStartRefusal.SetupIncomplete, refusal)
+    viewModel.showAssistantTalkStartRefusal(requireNotNull(refusal))
+    assertEquals("Finish setup to start Talk.", (viewModel.pendingTalkSetupMessage.value as NativeText.Resource).source)
   }
 
   @Test
@@ -402,7 +432,7 @@ class MainViewModelTest {
     viewModel.consumeAssistantTalkStart(request)
     viewModel.beginTalkPermissionRequest(request)
     viewModel.handleAssistantLaunch(requireNotNull(parseAssistantLaunchIntent(Intent(actionAskOpenClaw).putExtra(extraAssistantPrompt, "hello"))))
-    assertFalse(viewModel.isAssistantTalkStartCurrent(requireNotNull(viewModel.takeTalkPermissionRequest()).assistantRequest!!))
+    assertEquals(MainViewModel.AssistantTalkStartRefusal.Superseded, viewModel.assistantTalkStartRefusal(requireNotNull(requireNotNull(viewModel.takeTalkPermissionRequest()).assistantRequest)))
   }
 
   @Test

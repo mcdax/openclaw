@@ -4,7 +4,6 @@ import ai.openclaw.app.MainViewModel
 import ai.openclaw.app.VoiceCaptureMode
 import ai.openclaw.app.gatewayTalkSetupDescriptionText
 import ai.openclaw.app.i18n.nativeString
-import ai.openclaw.app.i18n.nativeText
 import ai.openclaw.app.i18n.resolveNativeTextResource
 import ai.openclaw.app.requiresSetup
 import ai.openclaw.app.ui.FoldAwarePrompt
@@ -108,11 +107,8 @@ internal fun rememberChatRealtimeTalkLauncher(viewModel: MainViewModel): (MainVi
       when (result[Manifest.permission.RECORD_AUDIO]) {
         true -> {
           if (request != null && lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
-            if (request.assistantRequest == null || viewModel.isAssistantTalkStartCurrent(request.assistantRequest)) {
-              startTalk()
-            } else {
-              viewModel.showTalkSetupMessage(nativeText("Invoke the assistant again to start Talk."))
-            }
+            val refusal = request.assistantRequest?.let(viewModel::assistantTalkStartRefusal)
+            if (refusal == null) startTalk() else viewModel.showAssistantTalkStartRefusal(refusal)
           }
         }
 
@@ -127,7 +123,11 @@ internal fun rememberChatRealtimeTalkLauncher(viewModel: MainViewModel): (MainVi
     }
 
   return launch@{ assistantRequest ->
-    if (assistantRequest != null && !viewModel.isAssistantTalkStartCurrent(assistantRequest)) return@launch
+    val refusal = assistantRequest?.let(viewModel::assistantTalkStartRefusal)
+    if (refusal != null) {
+      viewModel.showAssistantTalkStartRefusal(refusal)
+      return@launch
+    }
     // Enabling is idempotent even while capture startup is still in flight.
     when (
       resolveChatRealtimeTalkLaunch(
