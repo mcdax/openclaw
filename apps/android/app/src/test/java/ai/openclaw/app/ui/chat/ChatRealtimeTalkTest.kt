@@ -16,12 +16,15 @@ import android.content.pm.PackageManager
 import android.os.Looper
 import android.widget.TextView
 import androidx.activity.ComponentActivity
+import androidx.compose.runtime.State
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.lifecycle.SavedStateHandle
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -105,7 +108,16 @@ class ChatRealtimeTalkTest {
     assertEquals(VoiceCaptureMode.Off, runtime.voiceCaptureMode.value)
   }
 
-  private fun requestMicrophone() {
+  @Test
+  fun leavingTheLauncherWhilePromptIsOpenAllowsTheNextTalkTapToPrompt() {
+    val shown = mutableStateOf(true)
+    val model = requestMicrophone(shown)
+    composeRule.runOnIdle { shown.value = false }
+    composeRule.waitForIdle()
+    assertTrue(model.beginTalkPermissionRequest(null))
+  }
+
+  private fun requestMicrophone(shown: State<Boolean> = mutableStateOf(true)): MainViewModel {
     val activity = composeRule.activity
     shadowOf(app).denyPermissions(Manifest.permission.RECORD_AUDIO)
     val model = MainViewModel(app, prefs, SavedStateHandle())
@@ -117,8 +129,11 @@ class ChatRealtimeTalkTest {
       model.attachRuntimeUi(activity, requester)
     }
     var startTalk: (MainViewModel.AssistantTalkStartRequest?) -> Unit = {}
-    composeRule.setContent { startTalk = rememberChatRealtimeTalkLauncher(model) }
+    composeRule.setContent {
+      if (shown.value) startTalk = rememberChatRealtimeTalkLauncher(model)
+    }
     composeRule.runOnIdle { startTalk(null) }
+    return model
   }
 
   private fun deliverMicrophoneResult(grant: Int?) {

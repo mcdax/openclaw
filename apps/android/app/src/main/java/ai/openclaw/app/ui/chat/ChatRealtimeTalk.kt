@@ -12,6 +12,7 @@ import ai.openclaw.app.ui.design.ClawTheme
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
+import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.size
@@ -23,6 +24,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
@@ -92,6 +94,12 @@ internal fun rememberChatRealtimeTalkLauncher(viewModel: MainViewModel): (MainVi
     }
   }
   val scope = rememberCoroutineScope()
+  val activity = LocalActivity.current
+  DisposableEffect(viewModel, activity) {
+    onDispose {
+      if (activity?.isChangingConfigurations != true) viewModel.takeTalkPermissionRequest()
+    }
+  }
   val requestMicPermission =
     rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
       // The ViewModel keeps permission ownership through rotation, but never through process death.
