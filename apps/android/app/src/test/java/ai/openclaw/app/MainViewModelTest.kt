@@ -423,6 +423,19 @@ class MainViewModelTest {
   }
 
   @Test
+  fun lockedDeviceRefusesAssistantTalkUntilUnlocked() {
+    var locked = true
+    val (viewModel, prefs) = createViewModel(isKeyguardLocked = { locked })
+    viewModel.setForeground(true)
+    prefs.setOnboardingCompleted(true)
+    viewModel.handleAssistantLaunch(requireNotNull(parseAssistantLaunchIntent(Intent(Intent.ACTION_ASSIST))))
+    val request = requireNotNull(viewModel.pendingAssistantTalkStart.value)
+    assertEquals(MainViewModel.AssistantTalkStartRefusal.Locked, viewModel.assistantTalkStartRefusal(request))
+    locked = false
+    assertNull(viewModel.assistantTalkStartRefusal(request))
+  }
+
+  @Test
   fun promptLaunchCancelsAssistantPermissionOwner() {
     val (viewModel, prefs) = createViewModel()
     viewModel.setForeground(true)
@@ -781,6 +794,7 @@ class MainViewModelTest {
   private fun createViewModel(
     resolveShareMimeType: (Uri) -> String? = { null },
     shareLaunchCapacity: Int = MAX_PENDING_CHAT_SHARES,
+    isKeyguardLocked: () -> Boolean = { false },
   ): Pair<MainViewModel, SecurePrefs> {
     val app = RuntimeEnvironment.getApplication() as NodeApp
     val prefs =
@@ -799,6 +813,7 @@ class MainViewModelTest {
         savedStateHandle = SavedStateHandle(),
         resolveShareMimeType = resolveShareMimeType,
         shareLaunchCapacity = shareLaunchCapacity,
+        isKeyguardLocked = isKeyguardLocked,
       ) to
         prefs
     )

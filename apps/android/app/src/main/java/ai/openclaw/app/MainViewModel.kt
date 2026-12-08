@@ -58,6 +58,7 @@ import ai.openclaw.app.voice.TalkFailureNotice
 import ai.openclaw.app.voice.VoiceWakePreferences
 import android.Manifest
 import android.app.Application
+import android.app.KeyguardManager
 import android.content.Intent
 import android.net.Uri
 import android.os.SystemClock
@@ -284,6 +285,7 @@ class MainViewModel internal constructor(
   savedStateHandle: SavedStateHandle,
   private val resolveShareMimeType: (Uri) -> String? = app.contentResolver::getType,
   shareLaunchCapacity: Int = MAX_PENDING_CHAT_SHARES,
+  private val isKeyguardLocked: () -> Boolean = { app.getSystemService(KeyguardManager::class.java)?.isKeyguardLocked == true },
 ) : AndroidViewModel(app) {
   constructor(
     app: Application,
@@ -329,6 +331,7 @@ class MainViewModel internal constructor(
     Superseded(null),
     Expired(nativeText("Invoke the assistant again to start Talk.")),
     SetupIncomplete(nativeText("Finish setup to start Talk.")),
+    Locked(nativeText("Unlock your device to start Talk.")),
     GatewayUnavailable(nativeText("Gateway not connected")),
   }
 
@@ -358,6 +361,7 @@ class MainViewModel internal constructor(
     when {
       request.epoch != assistantTalkStartEpoch || !foreground -> AssistantTalkStartRefusal.Superseded
       !prefs.onboardingCompleted.value -> AssistantTalkStartRefusal.SetupIncomplete
+      isKeyguardLocked() -> AssistantTalkStartRefusal.Locked
       request.deadline <= SystemClock.elapsedRealtime() -> AssistantTalkStartRefusal.Expired
       else -> null
     }
