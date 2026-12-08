@@ -53,12 +53,12 @@ class MainActivity : AppCompatActivity() {
 
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
-    assistantTalkIntentHandled = savedInstanceState?.getBoolean("assistantTalkIntentHandled") == true
+    assistantTalkIntentHandled = savedInstanceState?.getBoolean(assistantTalkIntentHandledStateKey) == true
     assistantLaunchExpiresAtMillis =
       if (savedInstanceState == null) {
         System.currentTimeMillis() + assistantTalkStartWindowMillis
       } else {
-        savedInstanceState.getLong("assistantLaunchExpiresAtMillis")
+        savedInstanceState.getLong(assistantLaunchExpiresAtStateKey)
       }
     // Restoring a task is not a new request to turn on the microphone.
     if (!assistantTalkIntentHandled || parseAssistantLaunchIntent(intent)?.startsTalk != true) {
@@ -168,8 +168,8 @@ class MainActivity : AppCompatActivity() {
   }
 
   override fun onSaveInstanceState(outState: Bundle) {
-    outState.putBoolean("assistantTalkIntentHandled", assistantTalkIntentHandled)
-    outState.putLong("assistantLaunchExpiresAtMillis", assistantLaunchExpiresAtMillis)
+    outState.putBoolean(assistantTalkIntentHandledStateKey, assistantTalkIntentHandled)
+    outState.putLong(assistantLaunchExpiresAtStateKey, assistantLaunchExpiresAtMillis)
     super.onSaveInstanceState(outState)
   }
 
@@ -266,6 +266,9 @@ class MainActivity : AppCompatActivity() {
 }
 
 /** Queues shares until ViewModel activation while retaining only the latest ordinary launch intent. */
+internal const val assistantTalkIntentHandledStateKey = "assistantTalkIntentHandled"
+internal const val assistantLaunchExpiresAtStateKey = "assistantLaunchExpiresAtMillis"
+
 internal class MainActivityPendingIntentRouter {
   private data class PendingLaunchIntent(
     val sequence: Long,

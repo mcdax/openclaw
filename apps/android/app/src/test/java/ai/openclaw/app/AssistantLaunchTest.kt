@@ -83,7 +83,7 @@ class AssistantLaunchTest {
   }
 
   @Test
-  fun assistWithPromptRetainsDraftBehavior() {
+  fun assistWithPromptStagesDraftInsteadOfStartingTalk() {
     val parsed = requireNotNull(parseAssistantLaunchIntent(Intent(Intent.ACTION_ASSIST).putExtra(extraAssistantPrompt, "  hello  ")))
     assertEquals("hello", parsed.prompt)
     assertFalse(parsed.startsTalk)

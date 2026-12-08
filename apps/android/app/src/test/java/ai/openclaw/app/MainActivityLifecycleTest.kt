@@ -49,7 +49,7 @@ class MainActivityLifecycleTest {
   @Test
   fun restoredHandledAssistantIntentDoesNotRouteAgain() {
     for (action in listOf(Intent.ACTION_ASSIST, Intent.ACTION_VOICE_COMMAND)) {
-      val savedState = Bundle().apply { putBoolean("assistantTalkIntentHandled", true) }
+      val savedState = Bundle().apply { putBoolean(assistantTalkIntentHandledStateKey, true) }
       val controller = Robolectric.buildActivity(MainActivity::class.java, Intent(action)).create(savedState)
       val router =
         MainActivity::class.java
@@ -66,7 +66,7 @@ class MainActivityLifecycleTest {
   @Test
   fun restoredUnroutedColdAssistantIntentIsStillBuffered() {
     for (action in listOf(Intent.ACTION_ASSIST, Intent.ACTION_VOICE_COMMAND)) {
-      val savedState = Bundle().apply { putLong("assistantLaunchExpiresAtMillis", 25_000L) }
+      val savedState = Bundle().apply { putLong(assistantLaunchExpiresAtStateKey, 25_000L) }
       val controller = Robolectric.buildActivity(MainActivity::class.java, Intent(action)).create(savedState)
       val restoredExpiry =
         MainActivity::class.java
@@ -90,7 +90,7 @@ class MainActivityLifecycleTest {
 
   @Test
   fun restoredPromptActionRetainsItsExistingDraftRouting() {
-    val saved = Bundle().apply { putBoolean("assistantTalkIntentHandled", true) }
+    val saved = Bundle().apply { putBoolean(assistantTalkIntentHandledStateKey, true) }
     val prompt = Intent(actionAskOpenClaw).putExtra(extraAssistantPrompt, "restored prompt")
     val controller = Robolectric.buildActivity(MainActivity::class.java, prompt).create(saved)
     val router =
@@ -114,8 +114,8 @@ class MainActivityLifecycleTest {
         .stop()
     val saved = Bundle()
     controller.saveInstanceState(saved)
-    assertTrue(saved.getBoolean("assistantTalkIntentHandled"))
-    assertEquals(0L, saved.getLong("assistantLaunchExpiresAtMillis"))
+    assertTrue(saved.getBoolean(assistantTalkIntentHandledStateKey))
+    assertEquals(0L, saved.getLong(assistantLaunchExpiresAtStateKey))
     val router =
       MainActivity::class.java
         .getDeclaredField("pendingIntentRouter")
@@ -127,7 +127,7 @@ class MainActivityLifecycleTest {
 
   @Test
   fun shareIntentDoesNotRenewABufferedVoiceLaunchWindow() {
-    val saved = Bundle().apply { putLong("assistantLaunchExpiresAtMillis", 25_000L) }
+    val saved = Bundle().apply { putLong(assistantLaunchExpiresAtStateKey, 25_000L) }
     val controller = Robolectric.buildActivity(MainActivity::class.java, Intent(Intent.ACTION_VOICE_COMMAND)).create(saved)
     controller.newIntent(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, "shared draft"))
     val expiry =
