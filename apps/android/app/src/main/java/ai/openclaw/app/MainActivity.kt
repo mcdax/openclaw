@@ -60,7 +60,6 @@ class MainActivity : AppCompatActivity() {
       } else {
         savedInstanceState.getLong(assistantLaunchExpiresAtStateKey)
       }
-    // Restoring a task is not a new request to turn on the microphone.
     if (!assistantTalkIntentHandled || parseAssistantLaunchIntent(intent)?.startsTalk != true) {
       pendingIntentRouter.setInitialIntent(intent)
     }

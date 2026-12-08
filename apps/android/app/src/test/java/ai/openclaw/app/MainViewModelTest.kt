@@ -392,7 +392,6 @@ class MainViewModelTest {
     assertEquals(MainViewModel.AssistantTalkStartRefusal.Expired, viewModel.assistantTalkStartRefusal(expired))
     assertEquals(MainViewModel.AssistantTalkStartRefusal.Expired, viewModel.assistantTalkStartRefusal(requireNotNull(requireNotNull(viewModel.takeTalkPermissionRequest()).assistantRequest)))
     assertNull(viewModel.takeTalkPermissionRequest())
-    // A restored ViewModel has no permission owner and cannot act on a restored result.
     assertNull(createViewModel().first.takeTalkPermissionRequest())
   }
 
@@ -451,7 +450,6 @@ class MainViewModelTest {
   @Test
   fun foregroundExitDiscardsPendingTalk() {
     val (viewModel, _) = createViewModel()
-    // Onboarding is incomplete, so this exercises foreground bookkeeping without starting a Gateway.
     viewModel.setForeground(true)
     viewModel.handleAssistantLaunch(requireNotNull(parseAssistantLaunchIntent(Intent(Intent.ACTION_ASSIST))))
     viewModel.setForeground(false)

@@ -1087,7 +1087,6 @@ class MainViewModel internal constructor(
         showAssistantTalkStartRefusal(AssistantTalkStartRefusal.Expired)
         return
       }
-      // Keep only the latest invocation, with its own bounded admission window. Never persist microphone intent.
       val pending = AssistantTalkStartRequest(SystemClock.elapsedRealtime() + talkStartWindowMillis.coerceAtMost(assistantTalkStartWindowMillis), assistantTalkStartEpoch)
       pendingAssistantTalkStartMutable.value = pending
       if (talkPermissionRequest?.assistantRequest != null) {
@@ -1348,7 +1347,6 @@ class MainViewModel internal constructor(
 
   internal fun ensureTalkStarted() {
     val runtime = ensureRuntime()
-    // Capture ownership is assigned before the asynchronous Talk startup completes.
     if (runtime.voiceCaptureMode.value == VoiceCaptureMode.TalkMode) return
     if (!runtime.gatewayConnectionDisplay.value.isConnected) {
       showTalkSetupMessage(nativeText("Gateway not connected"))

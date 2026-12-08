@@ -27,13 +27,14 @@ enum class HomeDestination {
 
 internal const val assistantTalkStartWindowMillis = 15_000L
 
-/** A restored task keeps the original window; wall time also expires requests across reboot. */
 internal fun remainingAssistantTalkStartWindow(
   expiresAtMillis: Long,
   nowMillis: Long = System.currentTimeMillis(),
 ): Long = (expiresAtMillis - nowMillis).takeIf { it in 1..assistantTalkStartWindowMillis } ?: 0L
 
-/** Normalized launch request from Android Assistant or explicit app actions. */
+/**
+ * Normalized launch request from Android Assistant or explicit app actions.
+ */
 data class AssistantLaunchRequest(
   val source: String,
   val prompt: String?,

@@ -101,7 +101,6 @@ internal fun rememberChatRealtimeTalkLauncher(viewModel: MainViewModel): (MainVi
   }
   val requestMicPermission =
     rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
-      // The ViewModel keeps permission ownership through rotation, but never through process death.
       val request = viewModel.takeTalkPermissionRequest()
       // An empty result is a canceled prompt. Only an explicit denial can offer Settings.
       when (result[Manifest.permission.RECORD_AUDIO]) {
@@ -116,9 +115,7 @@ internal fun rememberChatRealtimeTalkLauncher(viewModel: MainViewModel): (MainVi
           scope.launch { viewModel.showSettingsForPermanentDenials(result) }
         }
 
-        null -> {
-          // Canceled prompt: nothing to do.
-        }
+        null -> {}
       }
     }
 
@@ -128,7 +125,6 @@ internal fun rememberChatRealtimeTalkLauncher(viewModel: MainViewModel): (MainVi
       viewModel.showAssistantTalkStartRefusal(refusal)
       return@launch
     }
-    // Enabling is idempotent even while capture startup is still in flight.
     when (
       resolveChatRealtimeTalkLaunch(
         hasMicPermission = context.hasRecordAudioPermission(),
@@ -157,7 +153,6 @@ internal fun rememberChatRealtimeTalkLauncher(viewModel: MainViewModel): (MainVi
   }
 }
 
-/** The same Talk failures remain visible when an external launch encounters onboarding. */
 @Composable
 internal fun ChatTalkNotice(viewModel: MainViewModel) {
   val failureNotice by viewModel.talkFailureNotice.collectAsState()
