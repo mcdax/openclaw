@@ -2820,6 +2820,28 @@ class GatewayBootstrapAuthTest {
   }
 
   @Test
+  fun optedInTalkSurvivesBackgroundUntilTheMicrophoneServiceIsLost() {
+    val app = RuntimeEnvironment.getApplication()
+    val prefs = testPrefs(app)
+    prefs.setTalkBackgroundEnabled(true)
+    val runtime = trackRuntime(NodeRuntime(app, prefs))
+    val talkMode = readField<Lazy<TalkModeManager>>(runtime, "talkMode\$delegate").value
+    readField<MutableStateFlow<VoiceCaptureMode>>(runtime, "_voiceCaptureMode").value = VoiceCaptureMode.TalkMode
+    readField<MutableStateFlow<Boolean>>(talkMode, "_isEnabled").value = true
+    runtime.setTalkMicrophoneServiceReady(true)
+
+    runtime.setForeground(false)
+
+    assertEquals(VoiceCaptureMode.TalkMode, runtime.voiceCaptureMode.value)
+    assertTrue(talkMode.isEnabled.value)
+
+    runtime.setTalkMicrophoneServiceReady(false, serviceLost = true)
+
+    assertEquals(VoiceCaptureMode.Off, runtime.voiceCaptureMode.value)
+    assertFalse(talkMode.isEnabled.value)
+  }
+
+  @Test
   fun backgroundingStopsGatewayPttWhenVoiceModeIsOff() {
     val runtime = createVoiceRuntime()
     val talkMode = readField<Lazy<TalkModeManager>>(runtime, "talkMode\$delegate").value

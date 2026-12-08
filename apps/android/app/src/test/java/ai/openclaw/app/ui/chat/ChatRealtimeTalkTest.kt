@@ -113,6 +113,7 @@ class ChatRealtimeTalkTest {
       requester.attach(activity)
       requester.activate(activity)
       model.attachRuntimeUi(activity, requester)
+      model.setForeground(true)
     }
     var startTalk: () -> Unit = {}
     composeRule.setContent { startTalk = rememberChatRealtimeTalkLauncher(model) }
