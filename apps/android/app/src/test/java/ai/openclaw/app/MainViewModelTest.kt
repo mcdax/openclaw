@@ -6,6 +6,7 @@ import ai.openclaw.app.gateway.GatewayRegistryEntryKind
 import ai.openclaw.app.i18n.NativeText
 import ai.openclaw.app.ui.chat.ChatComposerStateStore
 import ai.openclaw.app.ui.chat.PendingAttachment
+import android.Manifest
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -267,31 +268,23 @@ class MainViewModelTest {
     }
 
   @Test
-  fun coldTalkAdmissionUsesOneConnectionSnapshotBeforeProjectionsCatchUp() =
+  fun connectedDisplayWithNodeProblemAdmitsAndStartsTalk() =
     runBlocking {
       val (viewModel, prefs) = createViewModel()
       prefs.setOnboardingCompleted(true)
-      val app = RuntimeEnvironment.getApplication() as NodeApp
-      val previousRuntime = app.peekRuntime()
-      val runtime = NodeRuntime(app, prefs, NodeRuntimeMode.ScreenshotFixture)
-      val store = ViewModelStore().apply { put("assistant", viewModel) }
-      bindNodeRuntimeTestFixture(app, runtime)
-      try {
-        ReflectionHelpers.getField<MutableStateFlow<GatewayConnectionDisplay>>(runtime, "_gatewayConnectionDisplay").value =
+      shadowOf(RuntimeEnvironment.getApplication()).grantPermissions(Manifest.permission.RECORD_AUDIO)
+      withFixtureRuntime(viewModel, prefs) { display ->
+        display.value =
           GatewayConnectionDisplay(
             isConnected = true,
             statusText = "Connected (node offline)",
             problem = GatewayConnectionProblem(null, "Node offline", null, null, null, pauseReconnect = false, retryable = true),
           )
-        // main derives isConnected from this display, so admission must not wait for another projection.
         viewModel.handleAssistantLaunch(requireNotNull(parseAssistantLaunchIntent(Intent(Intent.ACTION_VOICE_COMMAND))))
         assertNull(viewModel.awaitAssistantTalkRefusal(requireNotNull(viewModel.pendingAssistantTalkStart.value)))
         viewModel.ensureTalkStarted()
         assertNull(viewModel.pendingTalkSetupMessage.value)
-      } finally {
-        store.clear()
-        bindNodeRuntimeTestFixture(app, previousRuntime)
-        closeNodeRuntimeTestFixture(runtime)
+        assertEquals(VoiceCaptureMode.TalkMode, requireNotNull((RuntimeEnvironment.getApplication() as NodeApp).peekRuntime()).voiceCaptureMode.value)
       }
     }
 
