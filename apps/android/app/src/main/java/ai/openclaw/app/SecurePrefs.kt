@@ -117,6 +117,7 @@ class SecurePrefs(
     private const val preferredAudioInputDeviceKey = "voice.preferredAudioInputDevice"
     private const val voiceWakeEnabledKey = "voiceWake.enabled"
     private const val voiceWakeWordsKey = "voiceWake.triggerWords"
+    private const val talkBackgroundEnabledKey = "talk.background.enabled"
     private const val appearanceTextScaleKey = "appearance.textScale"
     private const val appearanceThemeModeKey = "appearance.themeMode"
     private const val appearanceThemeFamilyKey = "appearance.themeFamily"
@@ -186,6 +187,10 @@ class SecurePrefs(
 
   private val _preventSleep = MutableStateFlow(plainPrefs.getBoolean("screen.preventSleep", true))
   val preventSleep: StateFlow<Boolean> = _preventSleep
+
+  // Off by default: backgrounding the app stops Talk unless the user opts in here.
+  private val _talkBackgroundEnabled = MutableStateFlow(plainPrefs.getBoolean(talkBackgroundEnabledKey, false))
+  val talkBackgroundEnabled: StateFlow<Boolean> = _talkBackgroundEnabled
 
   private val _manualHost =
     MutableStateFlow(plainPrefs.getString("gateway.manual.host", "") ?: "")
@@ -324,6 +329,8 @@ class SecurePrefs(
   fun setLocationPreciseEnabled(value: Boolean) = _locationPreciseEnabled.persistBoolean("location.preciseEnabled", value)
 
   fun setPreventSleep(value: Boolean) = _preventSleep.persistBoolean("screen.preventSleep", value)
+
+  fun setTalkBackgroundEnabled(value: Boolean) = _talkBackgroundEnabled.persistBoolean(talkBackgroundEnabledKey, value)
 
   fun setManualEnabled(value: Boolean) = plainPrefs.edit { putBoolean("gateway.manual.enabled", value) }
 

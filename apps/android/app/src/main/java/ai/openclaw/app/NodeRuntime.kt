@@ -3172,7 +3172,9 @@ class NodeRuntime internal constructor(
       }
     } else {
       stopMessageSpeech()
-      stopActiveVoiceSession()
+      synchronized(voiceCaptureOwnershipLock) {
+        if (!canRetainBackgroundTalk()) stopActiveVoiceSession()
+      }
       publishNodePresenceAliveBeacon(NodePresenceAliveBeacon.Trigger.Background, throttleRecentSuccess = true)
     }
   }
@@ -3790,6 +3792,36 @@ class NodeRuntime internal constructor(
 
   internal fun acknowledgeTalkModeFailure(notice: TalkFailureNotice): Unit = talkMode.acknowledgeFailure(notice)
 
+  // Set only while the foreground service holds the microphone type for Talk.
+  private val talkMicrophoneServiceReadyMutable = MutableStateFlow(false)
+
+  private fun canRetainBackgroundTalk(): Boolean =
+    retainBackgroundTalk(
+      enabled = prefs.talkBackgroundEnabled.value,
+      mode = _voiceCaptureMode.value,
+      talkRunning = talkModeEnabled.value,
+      microphoneServiceReady = talkMicrophoneServiceReadyMutable.value,
+    )
+
+  /** Notification action: end Talk without bringing the app to the foreground. */
+  internal fun endTalkFromNotification() {
+    synchronized(voiceCaptureOwnershipLock) {
+      if (_voiceCaptureMode.value == VoiceCaptureMode.TalkMode) stopActiveVoiceSession()
+    }
+  }
+
+  /** Reported by the foreground service; losing the microphone service ends background Talk. */
+  internal fun setTalkMicrophoneServiceReady(
+    ready: Boolean,
+    serviceLost: Boolean = false,
+  ) {
+    synchronized(voiceCaptureOwnershipLock) {
+      val talk = _voiceCaptureMode.value == VoiceCaptureMode.TalkMode
+      talkMicrophoneServiceReadyMutable.value = ready && talk
+      if (serviceLost && talk && !_isForeground.value) stopActiveVoiceSession(updateService = false)
+    }
+  }
+
   fun setTalkModeEnabled(value: Boolean): Unit = setVoiceCaptureMode(if (value) VoiceCaptureMode.TalkMode else VoiceCaptureMode.Off)
 
   fun setTalkMicrophoneMuted(value: Boolean): Unit = talkMode.setMicrophoneMuted(value)
@@ -4253,6 +4285,7 @@ class NodeRuntime internal constructor(
     var ownershipEpoch = 0L
     val suppressionUpdate =
       synchronized(voiceCaptureOwnershipLock) {
+        if (mode == VoiceCaptureMode.TalkMode && !_isForeground.value) return
         if (mode != VoiceCaptureMode.Off && (gatewayConnectionHandoff.value.pending || localMicOwner != null)) return
         // Every mode command cancels queued PTT intent; only a real transition replaces the capture owner.
         talkPttCommandEpoch.incrementAndGet()
@@ -4262,6 +4295,7 @@ class NodeRuntime internal constructor(
         if (_voiceCaptureMode.value == captureMode && isVoiceCaptureModeActive(captureMode)) return
         ownershipEpoch = voiceCaptureOwnershipEpoch.incrementAndGet()
         talkPttOwnership.set(null)
+        talkMicrophoneServiceReadyMutable.value = false
         _voiceCaptureMode.value = captureMode
         _activeAudioInputDevicePreference.value = null
         when (captureMode) {
@@ -4319,6 +4353,7 @@ class NodeRuntime internal constructor(
           synchronized(voiceCaptureOwnershipLock) {
             if (voiceCaptureOwnershipEpoch.get() != ownershipEpoch) return@launch
             voiceCaptureOwnershipEpoch.incrementAndGet()
+            talkMicrophoneServiceReadyMutable.value = false
             _voiceCaptureMode.value = VoiceCaptureMode.Off
             talkMode.ttsOnAllResponses = false
             talkMode.stopAllCapture(nativeText("Start failed: \$message", error.message.orEmpty()))
@@ -4345,7 +4380,7 @@ class NodeRuntime internal constructor(
     setVoiceCaptureMode(VoiceCaptureMode.Off)
   }
 
-  private fun stopActiveVoiceSession() {
+  private fun stopActiveVoiceSession(updateService: Boolean = true) {
     val suppressionUpdate =
       synchronized(voiceCaptureOwnershipLock) {
         talkPttCommandEpoch.incrementAndGet()
@@ -4356,7 +4391,8 @@ class NodeRuntime internal constructor(
         stopVoicePlayback()
         micCapture.setMicEnabled(false)
         prefs.setVoiceMicEnabled(false)
-        NodeForegroundService.setVoiceCaptureMode(appContext, VoiceCaptureMode.Off)
+        if (updateService) NodeForegroundService.setVoiceCaptureMode(appContext, VoiceCaptureMode.Off)
+        talkMicrophoneServiceReadyMutable.value = false
         _voiceCaptureMode.value = VoiceCaptureMode.Off
         setExternalAudioCaptureActiveLocked(false)
       }

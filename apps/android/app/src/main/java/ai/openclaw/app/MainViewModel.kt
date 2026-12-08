@@ -772,6 +772,11 @@ class MainViewModel internal constructor(
 
   fun setPreventSleep(value: Boolean): Unit = prefs.setPreventSleep(value)
 
+  /** Whether foreground-started Talk may keep running in the background. Off by default. */
+  val talkBackgroundEnabled: StateFlow<Boolean> = prefs.talkBackgroundEnabled
+
+  fun setTalkBackgroundEnabled(value: Boolean) = prefs.setTalkBackgroundEnabled(value)
+
   /** Auth replacement retires the old gateway identity, including every retained composer owner. */
   internal suspend fun clearChatComposerGateway(stableId: String) {
     val gateway = stableId.trim()

@@ -662,6 +662,7 @@ private fun VoiceSettingsScreen(
   val voiceWakeLastCommand by viewModel.voiceWakeLastTriggeredCommand.collectAsState()
   val voiceWakeWordsSaving by viewModel.voiceWakeWordsSaving.collectAsState()
   val voiceWakeWordsNoticeText by viewModel.voiceWakeWordsNoticeText.collectAsState()
+  val talkBackgroundEnabled by viewModel.talkBackgroundEnabled.collectAsState()
   val activeGatewayStableId by viewModel.activeGatewayStableId.collectAsState()
   var wakeWordDrafts by remember(activeGatewayStableId, voiceWakeWords) {
     mutableStateOf(voiceWakeWords)
@@ -776,6 +777,18 @@ private fun VoiceSettingsScreen(
       }
       Text(text = nativeString("Talk Provider Setup"), style = ClawTheme.type.section, color = ClawTheme.colors.text)
       VoiceSetupReadinessRow(title = nativeString("Realtime Talk"), state = talkSetupReadiness.realtimeTalk, icon = Icons.Default.GraphicEq)
+      SettingsTogglePanel(
+        rows =
+          listOf(
+            SettingsToggleRow(
+              title = nativeString("Keep Talk running in the background"),
+              subtitle = nativeString("Talk can keep using your microphone in other apps and with the screen off. End Talk from the notification."),
+              icon = Icons.Default.Mic,
+              checked = talkBackgroundEnabled,
+              onCheckedChange = viewModel::setTalkBackgroundEnabled,
+            ),
+          ),
+      )
       Text(text = nativeString("Microphone"), style = ClawTheme.type.section, color = ClawTheme.colors.text)
       VoiceSetupActionRow(
         title = nativeString("Dictation"),

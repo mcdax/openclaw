@@ -147,6 +147,10 @@ class NodeForegroundService : Service() {
         return START_NOT_STICKY
       }
 
+      ACTION_END_TALK -> {
+        app.peekRuntime()?.endTalkFromNotification()
+      }
+
       ACTION_SET_VOICE_CAPTURE_MODE -> {
         voiceCaptureMode = intent.getStringExtra(EXTRA_VOICE_CAPTURE_MODE).toVoiceCaptureMode()
         startForegroundWithTypes(
@@ -177,6 +181,7 @@ class NodeForegroundService : Service() {
 
   override fun onDestroy() {
     scope.cancel()
+    (application as NodeApp).peekRuntime()?.setTalkMicrophoneServiceReady(false, serviceLost = true)
     observedRuntime?.setVoiceWakeBackgroundListeningAllowed(false)
     observedRuntime = null
     super.onDestroy()
@@ -224,7 +229,13 @@ class NodeForegroundService : Service() {
       .setOnlyAlertOnce(true)
       .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
       .addAction(0, nativeString("Disconnect"), stopPending)
-      .build()
+      .apply {
+        if (voiceCaptureMode == VoiceCaptureMode.TalkMode) {
+          val endIntent = Intent(this@NodeForegroundService, NodeForegroundService::class.java).setAction(ACTION_END_TALK)
+          val endPending = PendingIntent.getService(this@NodeForegroundService, 3, endIntent, PendingIntent.FLAG_IMMUTABLE)
+          addAction(0, nativeString("End Talk"), endPending)
+        }
+      }.build()
   }
 
   private fun startForegroundWithTypes(notification: Notification) {
@@ -247,12 +258,24 @@ class NodeForegroundService : Service() {
       if (wakeRequested && !wakeMicrophoneGranted) start(this)
       ServiceCompat.startForeground(this, NOTIFICATION_ID, notification, serviceTypes)
     } catch (err: RuntimeException) {
+      if (voiceCaptureMode == VoiceCaptureMode.TalkMode) {
+        Log.w("OpenClawNodeService", "Talk microphone service type unavailable", err)
+        val runtime = (application as NodeApp).peekRuntime()
+        runtime?.setTalkMicrophoneServiceReady(false)
+        runtime?.endTalkFromNotification()
+        voiceCaptureMode = VoiceCaptureMode.Off
+        ServiceCompat.startForeground(this, NOTIFICATION_ID, notification, foregroundServiceTypes(voiceCaptureMode, isBackgroundLocationActive()))
+        wakeMicrophoneGranted = false
+        observedRuntime?.setVoiceWakeBackgroundListeningAllowed(false)
+        return
+      }
       if (serviceTypes == baseTypes) throw err
       // A sticky background restart cannot acquire while-in-use microphone permission.
       Log.w("OpenClawNodeService", "Wake microphone service type unavailable", err)
       ServiceCompat.startForeground(this, NOTIFICATION_ID, notification, baseTypes)
       wakeGranted = false
     }
+    (application as NodeApp).peekRuntime()?.setTalkMicrophoneServiceReady(voiceCaptureMode == VoiceCaptureMode.TalkMode)
     wakeMicrophoneGranted = wakeGranted
     observedRuntime?.setVoiceWakeBackgroundListeningAllowed(wakeGranted)
   }
@@ -270,6 +293,7 @@ class NodeForegroundService : Service() {
     private const val CHANNEL_ID = "connection"
     private const val NOTIFICATION_ID = 1
 
+    private const val ACTION_END_TALK = "ai.openclaw.app.action.END_TALK"
     private const val ACTION_STOP = "ai.openclaw.app.action.STOP"
     private const val ACTION_RESUME = "ai.openclaw.app.action.RESUME"
     private const val ACTION_SET_VOICE_CAPTURE_MODE = "ai.openclaw.app.action.SET_VOICE_CAPTURE_MODE"
