@@ -431,6 +431,40 @@ class MainViewModelTest {
   }
 
   @Test
+  fun lockScreenInvocationExplainsTheRefusalAfterUnlockWithoutQueueingTalk() {
+    for (remainingWindow in listOf(assistantTalkStartWindowMillis, 0L)) {
+      val (viewModel, prefs) = createViewModel()
+      prefs.setOnboardingCompleted(true)
+      viewModel.handleAssistantLaunch(
+        requireNotNull(parseAssistantLaunchIntent(Intent(Intent.ACTION_ASSIST))),
+        talkStartWindowMillis = remainingWindow,
+        launchedWhileLocked = true,
+      )
+      assertEquals(HomeDestination.Chat, viewModel.requestedHomeDestination.value)
+      assertNull(viewModel.pendingAssistantTalkStart.value)
+      assertEquals(MainViewModel.AssistantTalkStartRefusal.Locked.message, viewModel.pendingTalkSetupMessage.value)
+      viewModel.setForeground(true)
+      assertNull(viewModel.pendingAssistantTalkStart.value)
+      assertEquals(MainViewModel.AssistantTalkStartRefusal.Locked.message, viewModel.pendingTalkSetupMessage.value)
+    }
+  }
+
+  @Test
+  fun lockScreenInvocationKeepsSetupAndSettingPrecedence() {
+    val (setupViewModel, _) = createViewModel()
+    setupViewModel.handleAssistantLaunch(requireNotNull(parseAssistantLaunchIntent(Intent(Intent.ACTION_ASSIST))), launchedWhileLocked = true)
+    assertNull(setupViewModel.pendingAssistantTalkStart.value)
+    assertEquals(MainViewModel.AssistantTalkStartRefusal.SetupIncomplete.message, setupViewModel.pendingTalkSetupMessage.value)
+
+    val (chatOnlyViewModel, prefs) = createViewModel(assistantStartsTalk = false)
+    prefs.setOnboardingCompleted(true)
+    chatOnlyViewModel.handleAssistantLaunch(requireNotNull(parseAssistantLaunchIntent(Intent(Intent.ACTION_ASSIST))), launchedWhileLocked = true)
+    assertEquals(HomeDestination.Chat, chatOnlyViewModel.requestedHomeDestination.value)
+    assertNull(chatOnlyViewModel.pendingAssistantTalkStart.value)
+    assertNull(chatOnlyViewModel.pendingTalkSetupMessage.value)
+  }
+
+  @Test
   fun lockedDeviceRefusesAssistantTalkUntilUnlocked() {
     var locked = true
     val (viewModel, prefs) = createViewModel(isKeyguardLocked = { locked })

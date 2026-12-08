@@ -3,6 +3,7 @@ package ai.openclaw.app
 import ai.openclaw.app.i18n.nativeString
 import ai.openclaw.app.ui.OpenClawTheme
 import ai.openclaw.app.ui.RootScreen
+import android.app.KeyguardManager
 import android.content.Intent
 import android.os.Bundle
 import android.view.WindowManager
@@ -50,6 +51,7 @@ class MainActivity : AppCompatActivity() {
   private var screenshotScene: AndroidScreenshotScene? = null
   private var assistantTalkIntentHandled = false
   private var assistantLaunchExpiresAtMillis = 0L
+  private var assistantLaunchLocked = false
 
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
@@ -59,6 +61,12 @@ class MainActivity : AppCompatActivity() {
         System.currentTimeMillis() + assistantTalkStartWindowMillis
       } else {
         savedInstanceState.getLong(assistantLaunchExpiresAtStateKey)
+      }
+    assistantLaunchLocked =
+      if (savedInstanceState == null) {
+        parseAssistantLaunchIntent(intent)?.startsTalk == true && isKeyguardLocked()
+      } else {
+        savedInstanceState.getBoolean(assistantLaunchLockedStateKey)
       }
     if (!assistantTalkIntentHandled || parseAssistantLaunchIntent(intent)?.startsTalk != true) {
       pendingIntentRouter.setInitialIntent(intent)
@@ -131,8 +139,10 @@ class MainActivity : AppCompatActivity() {
     foreground = false
     if (shouldNotifyRuntimeBackgrounded(isChangingConfigurations)) {
       assistantLaunchExpiresAtMillis = 0L
-      pendingIntentRouter.discardPendingTalkIntent()
-      if (parseAssistantLaunchIntent(intent)?.startsTalk == true) assistantTalkIntentHandled = true
+      if (!assistantLaunchLocked) {
+        pendingIntentRouter.discardPendingTalkIntent()
+        if (parseAssistantLaunchIntent(intent)?.startsTalk == true) assistantTalkIntentHandled = true
+      }
       initializedViewModel?.setForeground(false)
     }
     super.onStop()
@@ -149,6 +159,7 @@ class MainActivity : AppCompatActivity() {
     assistantTalkIntentHandled = false
     if (parseAssistantLaunchIntent(intent)?.startsTalk == true) {
       assistantLaunchExpiresAtMillis = System.currentTimeMillis() + assistantTalkStartWindowMillis
+      assistantLaunchLocked = isKeyguardLocked()
     }
     pendingIntentRouter.onNewIntent(intent) { routedIntent ->
       initializedViewModel?.let { handleLaunchIntent(viewModel = it, intent = routedIntent) }
@@ -169,8 +180,11 @@ class MainActivity : AppCompatActivity() {
   override fun onSaveInstanceState(outState: Bundle) {
     outState.putBoolean(assistantTalkIntentHandledStateKey, assistantTalkIntentHandled)
     outState.putLong(assistantLaunchExpiresAtStateKey, assistantLaunchExpiresAtMillis)
+    outState.putBoolean(assistantLaunchLockedStateKey, assistantLaunchLocked)
     super.onSaveInstanceState(outState)
   }
+
+  private fun isKeyguardLocked(): Boolean = getSystemService(KeyguardManager::class.java)?.isKeyguardLocked == true
 
   /**
    * Wires MainViewModel only after Activity first draw and background prefs warm-up.
@@ -260,14 +274,19 @@ class MainActivity : AppCompatActivity() {
     }
     val request = assistantRequest ?: return
     assistantTalkIntentHandled = request.startsTalk
-    viewModel.handleAssistantLaunch(request, talkStartWindowMillis = remainingAssistantTalkStartWindow(assistantLaunchExpiresAtMillis))
+    viewModel.handleAssistantLaunch(
+      request,
+      talkStartWindowMillis = remainingAssistantTalkStartWindow(assistantLaunchExpiresAtMillis),
+      launchedWhileLocked = assistantLaunchLocked,
+    )
   }
 }
 
-/** Queues shares until ViewModel activation while retaining only the latest ordinary launch intent. */
 internal const val assistantTalkIntentHandledStateKey = "assistantTalkIntentHandled"
 internal const val assistantLaunchExpiresAtStateKey = "assistantLaunchExpiresAtMillis"
+internal const val assistantLaunchLockedStateKey = "assistantLaunchLocked"
 
+/** Queues shares until ViewModel activation while retaining only the latest ordinary launch intent. */
 internal class MainActivityPendingIntentRouter {
   private data class PendingLaunchIntent(
     val sequence: Long,

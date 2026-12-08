@@ -1,5 +1,6 @@
 package ai.openclaw.app
 
+import android.app.KeyguardManager
 import android.content.ContentProvider
 import android.content.ContentValues
 import android.content.Context
@@ -122,6 +123,69 @@ class MainActivityLifecycleTest {
         .apply { isAccessible = true }
         .get(controller.get()) as MainActivityPendingIntentRouter
     assertTrue(router.activate { error("Backgrounded Talk intent must be consumed") })
+    controller.destroy()
+  }
+
+  @Test
+  fun lockScreenAssistantIntentSurvivesTheStopUntilItCanExplainTheRefusal() {
+    shadowOf(RuntimeEnvironment.getApplication().getSystemService(KeyguardManager::class.java)).setKeyguardLocked(true)
+    val controller =
+      Robolectric
+        .buildActivity(MainActivity::class.java, Intent(Intent.ACTION_ASSIST))
+        .create()
+        .start()
+        .stop()
+    val saved = Bundle()
+    controller.saveInstanceState(saved)
+    assertFalse(saved.getBoolean(assistantTalkIntentHandledStateKey))
+    assertTrue(saved.getBoolean(assistantLaunchLockedStateKey))
+    val router =
+      MainActivity::class.java
+        .getDeclaredField("pendingIntentRouter")
+        .apply { isAccessible = true }
+        .get(controller.get()) as MainActivityPendingIntentRouter
+    val routed = mutableListOf<Intent>()
+    assertTrue(router.activate(routed::add))
+    assertEquals(listOf(Intent.ACTION_ASSIST), routed.map { it.action })
+    controller.destroy()
+  }
+
+  @Test
+  fun restoredLockScreenAssistantIntentKeepsItsLockedArrival() {
+    val saved =
+      Bundle().apply {
+        putLong(assistantLaunchExpiresAtStateKey, 0L)
+        putBoolean(assistantLaunchLockedStateKey, true)
+      }
+    val controller = Robolectric.buildActivity(MainActivity::class.java, Intent(Intent.ACTION_ASSIST)).create(saved)
+    val locked =
+      MainActivity::class.java
+        .getDeclaredField("assistantLaunchLocked")
+        .apply { isAccessible = true }
+        .getBoolean(controller.get())
+    assertTrue(locked)
+    controller.destroy()
+  }
+
+  @Test
+  fun assistantIntentRecordsWhetherTheKeyguardWasLockedOnArrival() {
+    val keyguard = shadowOf(RuntimeEnvironment.getApplication().getSystemService(KeyguardManager::class.java))
+    val controller =
+      Robolectric
+        .buildActivity(MainActivity::class.java, Intent(Intent.ACTION_MAIN))
+        .create()
+        .start()
+        .stop()
+    val lockedField = MainActivity::class.java.getDeclaredField("assistantLaunchLocked").apply { isAccessible = true }
+    keyguard.setKeyguardLocked(true)
+    controller.newIntent(Intent(Intent.ACTION_VOICE_COMMAND))
+    assertTrue(lockedField.getBoolean(controller.get()))
+    keyguard.setKeyguardLocked(false)
+    controller.newIntent(Intent(Intent.ACTION_ASSIST))
+    assertFalse(lockedField.getBoolean(controller.get()))
+    keyguard.setKeyguardLocked(true)
+    controller.newIntent(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, "shared draft"))
+    assertFalse(lockedField.getBoolean(controller.get()))
     controller.destroy()
   }
 

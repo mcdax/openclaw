@@ -1080,12 +1080,20 @@ class MainViewModel internal constructor(
   fun handleAssistantLaunch(
     request: AssistantLaunchRequest,
     talkStartWindowMillis: Long = assistantTalkStartWindowMillis,
+    launchedWhileLocked: Boolean = false,
   ) {
     _requestedHomeDestination.value = HomeDestination.Chat
     if (request.startsTalk && prefs.assistantStartsTalk.value) {
-      if (talkStartWindowMillis <= 0) {
+      val refusal =
+        when {
+          launchedWhileLocked && !prefs.onboardingCompleted.value -> AssistantTalkStartRefusal.SetupIncomplete
+          launchedWhileLocked -> AssistantTalkStartRefusal.Locked
+          talkStartWindowMillis <= 0 -> AssistantTalkStartRefusal.Expired
+          else -> null
+        }
+      if (refusal != null) {
         clearAssistantTalkStart()
-        showAssistantTalkStartRefusal(AssistantTalkStartRefusal.Expired)
+        showAssistantTalkStartRefusal(refusal)
         return
       }
       val pending = AssistantTalkStartRequest(SystemClock.elapsedRealtime() + talkStartWindowMillis.coerceAtMost(assistantTalkStartWindowMillis), assistantTalkStartEpoch)
