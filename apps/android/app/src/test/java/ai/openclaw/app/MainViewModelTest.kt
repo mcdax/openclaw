@@ -355,6 +355,33 @@ class MainViewModelTest {
     }
 
   @Test
+  fun laterAssistantTalkStartClosesTheEarlierGatewayRefusal() =
+    runBlocking {
+      val (viewModel, prefs) = createViewModel()
+      prefs.setOnboardingCompleted(true)
+      shadowOf(RuntimeEnvironment.getApplication()).grantPermissions(Manifest.permission.RECORD_AUDIO)
+      withFixtureRuntime(viewModel, prefs) { display ->
+        display.value = GatewayConnectionDisplay(isConnected = false, statusText = "Offline", problem = null)
+        viewModel.handleAssistantLaunch(requireNotNull(parseAssistantLaunchIntent(Intent(Intent.ACTION_ASSIST))), talkStartWindowMillis = 1)
+        val offline = requireNotNull(viewModel.pendingAssistantTalkStart.value)
+        val refusal = requireNotNull(viewModel.awaitAssistantTalkRefusal(offline))
+        assertEquals(MainViewModel.AssistantTalkStartRefusal.GatewayUnavailable, refusal)
+        assertTrue(viewModel.consumeAssistantTalkStart(offline))
+        viewModel.showAssistantTalkStartRefusal(refusal)
+        assertEquals(MainViewModel.AssistantTalkStartRefusal.GatewayUnavailable.message, viewModel.pendingTalkSetupMessage.value)
+
+        display.value = GatewayConnectionDisplay(isConnected = true, statusText = "Connected", problem = null)
+        viewModel.handleAssistantLaunch(requireNotNull(parseAssistantLaunchIntent(Intent(Intent.ACTION_ASSIST))))
+        val online = requireNotNull(viewModel.pendingAssistantTalkStart.value)
+        assertNull(viewModel.awaitAssistantTalkRefusal(online))
+        assertTrue(viewModel.consumeAssistantTalkStart(online))
+        viewModel.ensureTalkStarted()
+        assertEquals(VoiceCaptureMode.TalkMode, requireNotNull((RuntimeEnvironment.getApplication() as NodeApp).peekRuntime()).voiceCaptureMode.value)
+        assertNull(viewModel.pendingTalkSetupMessage.value)
+      }
+    }
+
+  @Test
   fun expiredVoiceRequestDoesNotInitializeRuntime() =
     runBlocking {
       val (viewModel, prefs) = createViewModel()

@@ -1361,6 +1361,7 @@ class MainViewModel internal constructor(
       showTalkSetupMessage(nativeText("Gateway not connected"))
       return
     }
+    pendingTalkSetupMessageMutable.value = null
     runtime.setTalkModeEnabled(true)
   }
 
