@@ -372,24 +372,23 @@ class SessionsScreenGroupingTest {
   }
 
   @Test
-  fun ordinaryNewChatsStayIndependentOfHomeAndPreviousChats() {
-    for (parent in listOf(
-      session("agent:ops:custom-home", pinned = true).copy(isMain = true),
-      session("agent:ops:node-android", pinned = true),
-      session("agent:ops:dashboard:previous", pinned = true),
+  fun ordinaryChatsNestUnderTheirParentUnlessItIsHome() {
+    for ((parent, nested) in listOf(
+      session("agent:ops:custom-home").copy(isMain = true) to false,
+      session("agent:ops:main") to false,
+      session("agent:ops:dashboard:project") to true,
     )) {
       val chat =
-        session("agent:ops:dashboard:new", parentSessionKey = parent.key).copy(
+        session("agent:ops:dashboard:child", parentSessionKey = parent.key).copy(
           createdVia = "operator",
           spawnDepth = 0,
+          sidebarRoot = false,
         )
-      val sections = buildSessionTreeSections(listOf(parent, chat), collapsedSessionKeys = setOf(parent.key))
 
-      assertEquals(parent.key, listOf("Pinned", "Ungrouped"), sections.map { it.title })
-      assertEquals(listOf(parent.key), sections[0].entries.map { it.session.key })
-      assertEquals(listOf(chat.key), sections[1].entries.map { it.session.key })
-      assertEquals(0, sections[1].entries.single().depth)
-      assertEquals(chat, sections[1].entries.single().session)
+      fun depths(child: ChatSessionEntry) = buildSessionTreeSections(listOf(parent, child)).single().entries.map { it.session.key to it.depth }
+
+      assertEquals(listOf(parent.key to 0, chat.key to if (nested) 1 else 0), depths(chat))
+      assertEquals(listOf(parent.key to 0, chat.key to 0), depths(chat.copy(sidebarRoot = true)))
     }
   }
 

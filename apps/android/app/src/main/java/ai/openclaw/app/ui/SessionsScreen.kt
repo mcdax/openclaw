@@ -1386,8 +1386,9 @@ internal fun sessionParentLinks(entries: List<ChatSessionEntry>): Map<String, St
         val parentKey =
           entry.parentSessionKey?.trim()?.takeIf(String::isNotEmpty)
             ?: entry.spawnedBy?.trim()?.takeIf(String::isNotEmpty)
-        // Ordinary New chats can retain a settings-inheritance parent without being child sessions.
+        // Ordinary chats linked to Home are conversations of their own, as on the web.
         if (
+          parentKey != null && isHomeSession(parentKey, entriesByKey[parentKey]) &&
           entry.createdVia == "operator" && entry.spawnDepth == 0 &&
           entry.spawnedBy.isNullOrBlank() && entry.worktreeId == null &&
           entry.forkedFromParent != true && entry.classification != "subagent"

@@ -362,16 +362,18 @@ class SidebarShellLogicTest {
     val parent = session("agent:main:dashboard:parent", 50)
     val child = session("agent:main:subagent:child", 90).copy(parentSessionKey = parent.key)
     val grandchild = session("agent:main:subagent:grandchild", 80).copy(spawnedBy = child.key)
+    val chat =
+      session("agent:main:dashboard:chat", 60).copy(parentSessionKey = parent.key, createdVia = "operator", spawnDepth = 0)
     val other = session("agent:main:dashboard:other", 40)
 
-    val presentation = sidebarSessionPresentation(listOf(parent, child, grandchild, other), emptyList())
+    val presentation = sidebarSessionPresentation(listOf(parent, child, grandchild, chat, other), emptyList())
 
     assertEquals(listOf(parent.key, other.key), presentation.recent.map { it.key })
-    assertEquals(listOf(child.key), presentation.childrenByParent[parent.key].orEmpty().map { it.key })
+    assertEquals(listOf(child.key, chat.key), presentation.childrenByParent[parent.key].orEmpty().map { it.key })
     assertEquals(listOf(grandchild.key), presentation.childrenByParent[child.key].orEmpty().map { it.key })
     assertEquals(parent.key, presentation.rootKeyOf(grandchild.key))
     assertEquals(
-      listOf(parent.key, child.key, grandchild.key, other.key),
+      listOf(parent.key, child.key, grandchild.key, chat.key, other.key),
       presentation.withDescendants(presentation.recent).map { it.key },
     )
   }
@@ -382,15 +384,13 @@ class SidebarShellLogicTest {
     val pinnedChild = session("agent:main:subagent:pinned", 90, pinned = true).copy(parentSessionKey = parent.key)
     val filedChild = session("agent:main:subagent:filed", 80, category = "Work").copy(parentSessionKey = parent.key)
     val rootChild = session("agent:main:dashboard:root", 70).copy(parentSessionKey = parent.key, sidebarRoot = true)
-    val newChat =
-      session("agent:main:dashboard:new", 60).copy(parentSessionKey = parent.key, createdVia = "operator", spawnDepth = 0)
     val orphan = session("agent:main:subagent:orphan", 50).copy(parentSessionKey = "agent:main:dashboard:unloaded")
     val catalogChild = session("agent:main:subagent:catalog-child", 40).copy(parentSessionKey = "agent:main:catalog")
     val catalogParent = session("agent:main:catalog", 30)
 
     val presentation =
       sidebarSessionPresentation(
-        listOf(parent, pinnedChild, filedChild, rootChild, newChat, orphan, catalogChild, catalogParent),
+        listOf(parent, pinnedChild, filedChild, rootChild, orphan, catalogChild, catalogParent),
         emptyList(),
         excludedSessionKeys = setOf(catalogParent.key),
       )
@@ -405,7 +405,7 @@ class SidebarShellLogicTest {
     )
     // A parent shown in its catalog section cannot adopt rows into Recent.
     assertEquals(
-      listOf(rootChild.key, newChat.key, orphan.key, catalogChild.key, parent.key),
+      listOf(rootChild.key, orphan.key, catalogChild.key, parent.key),
       presentation.recent.map { it.key },
     )
     assertTrue(presentation.childrenByParent.isEmpty())
