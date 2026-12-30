@@ -147,6 +147,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.selection.DisableSelection
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -2654,7 +2655,9 @@ internal fun ChatBubble(
     var transcriptShown = false
     val firstTextGroup = if (codeReaders == null) -1 else groups.indexOfFirst { parts -> parts.any { it.type == "text" } }
     caption?.let {
-      Text(it, modifier = Modifier.padding(horizontal = CHAT_MESSAGE_TEXT_INSET_DP.dp), style = ClawTheme.type.caption, color = ClawTheme.colors.textMuted)
+      DisableSelection {
+        Text(it, modifier = Modifier.padding(horizontal = CHAT_MESSAGE_TEXT_INSET_DP.dp), style = ClawTheme.type.caption, color = ClawTheme.colors.textMuted)
+      }
     }
     groups.forEachIndexed { groupIndex, parts ->
       if (parts.first().isDetachedChatAttachment()) {
@@ -2740,35 +2743,38 @@ internal fun ChatBubble(
       lastPage = lastImagePage,
       onPageChange = { imagePage = it },
     )
-    Column(Modifier.padding(horizontal = CHAT_MESSAGE_TEXT_INSET_DP.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-      if (messageId != null) {
-        ChatSourcePreviews(sourcePreviews, sourcePreviewConfig, loadSourceFavicon)
-        ChatMessageLinkPreview(messageId = messageId, role = normalizedRole, content = attachmentMessage.linkPreviewContent, excludedUrls = sourcePreviews.flatMap { it.aliases }.toSet())
-      }
-      disclosure()
-      if (interrupted) {
-        Text(text = nativeString("Interrupted"), style = ClawTheme.type.caption, color = ClawTheme.colors.textMuted)
-      }
-      messageSpeech?.let { speech ->
-        FullChatSpeechIndicator(
-          phase = speech.phase,
-          onToggle = { onToggleListen(checkNotNull(messageId), messageText) },
-        )
-      }
-      timestampMs?.let {
-        ChatMessageTimestamp(
-          timestampMs = it,
-          metadata = if (normalizedRole == "assistant" && !live) metadata else emptyList(),
-          modifier = Modifier.align(if (isUser) Alignment.End else Alignment.Start),
-        )
-      }
-      if (reactionMessageId != null) {
-        ChatMessageReactions(
-          reactions = reactions,
-          viewerId = reactionViewerId,
-          onReact = onReact?.let { react -> { emoji, remove -> react(reactionMessageId, emoji, remove) } },
-          onAddReaction = addReaction,
-        )
+    // Selecting text covers the message, not its previews, time and reactions.
+    DisableSelection {
+      Column(Modifier.padding(horizontal = CHAT_MESSAGE_TEXT_INSET_DP.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        if (messageId != null) {
+          ChatSourcePreviews(sourcePreviews, sourcePreviewConfig, loadSourceFavicon)
+          ChatMessageLinkPreview(messageId = messageId, role = normalizedRole, content = attachmentMessage.linkPreviewContent, excludedUrls = sourcePreviews.flatMap { it.aliases }.toSet())
+        }
+        disclosure()
+        if (interrupted) {
+          Text(text = nativeString("Interrupted"), style = ClawTheme.type.caption, color = ClawTheme.colors.textMuted)
+        }
+        messageSpeech?.let { speech ->
+          FullChatSpeechIndicator(
+            phase = speech.phase,
+            onToggle = { onToggleListen(checkNotNull(messageId), messageText) },
+          )
+        }
+        timestampMs?.let {
+          ChatMessageTimestamp(
+            timestampMs = it,
+            metadata = if (normalizedRole == "assistant" && !live) metadata else emptyList(),
+            modifier = Modifier.align(if (isUser) Alignment.End else Alignment.Start),
+          )
+        }
+        if (reactionMessageId != null) {
+          ChatMessageReactions(
+            reactions = reactions,
+            viewerId = reactionViewerId,
+            onReact = onReact?.let { react -> { emoji, remove -> react(reactionMessageId, emoji, remove) } },
+            onAddReaction = addReaction,
+          )
+        }
       }
     }
   }
