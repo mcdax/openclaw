@@ -20,9 +20,6 @@ import ai.openclaw.wear.shared.WearRpcMethod
 import android.content.ClipboardManager
 import android.content.Context
 import android.graphics.Bitmap
-import android.graphics.Point
-import android.graphics.Rect
-import android.graphics.RectF
 import android.os.Looper
 import android.provider.Settings
 import android.view.View
@@ -1526,11 +1523,11 @@ class ChatFullMessageOwnershipLayoutTest {
     assertActions(full)
     openMessageActions()
     composeRule.onNodeWithText("Select text").performClick()
-    awaitSelectionText(full)
-    assertNativeTailAndSelection(full, FULL_MESSAGE_MEDIA_TEXT)
-    composeRule.onNodeWithText("Done").performClick()
     composeRule.onNode(isDialog()).assertDoesNotExist()
-    composeRule.runOnIdle { assertTrue(nativeReaders().isEmpty()) }
+    composeRule.runOnIdle { assertTrue("The message is selected in place, without a second copy", nativeReaders().isEmpty()) }
+    awaitExpanded(full)
+    composeRule.onNodeWithText("Done").assertIsDisplayed().performClick()
+    composeRule.onNodeWithText("Done").assertDoesNotExist()
     awaitExpanded(full)
     composeRule.onNodeWithText("Show less").performScrollTo().performClick()
     assertInlineCollapsed()
@@ -1937,23 +1934,8 @@ class ChatFullMessageOwnershipLayoutTest {
     composeRule.onNode(hasScrollToNodeAction()).performScrollToNode(hasContentDescription("OpenClaw") and hasText("An ordinary paragraph", substring = true))
   }
 
-  private fun awaitSelectionText(expected: String) {
-    composeRule.waitUntil(FULL_MESSAGE_READY_TIMEOUT_MS) {
-      composeRule.runOnIdle {
-        nativeReaders().singleOrNull()?.let { it.text.toString() == expected && it.isShown && it.width > 0 && it.height > 0 && !it.isLayoutRequested && it.layout != null } == true
-      }
-    }
-    composeRule.onNode(isDialog()).assertExists()
-    composeRule.onNodeWithText("Done").assertIsDisplayed()
-    composeRule.runOnIdle {
-      val reader = nativeReaders().single()
-      assertEquals(expected, reader.text.toString())
-      assertEquals(expected.length, reader.layout.getLineEnd(reader.layout.lineCount - 1))
-    }
-  }
-
   private fun nativeReaders(): List<TextView> {
-    // Select text remains a native dialog; inspect its real buffer and every attached window.
+    // Only very long messages open the native reader; inspect every attached window for one.
     fun descendants(view: View): Sequence<View> =
       sequence {
         yield(view)
@@ -1975,80 +1957,6 @@ class ChatFullMessageOwnershipLayoutTest {
     composeRule.onNode(isDialog()).assertDoesNotExist()
     composeRule.runOnIdle {
       assertTrue("No retired selection buffer may remain in an attached window", nativeReaders().isEmpty())
-    }
-  }
-
-  private fun assertNativeTailAndSelection(
-    expected: String,
-    tail: String,
-  ) {
-    assertEquals(GraphicsMode.Mode.NATIVE, ConfigurationRegistry.get(GraphicsMode.Mode::class.java))
-    composeRule.runOnIdle {
-      val reader = nativeReaders().single()
-      assertEquals(expected, reader.text.toString())
-      assertTrue("Full text must have a bounded viewport", reader.height > 0 && reader.height < reader.resources.displayMetrics.heightPixels)
-      val layout = checkNotNull(reader.layout)
-      assertTrue("Full text must extend beyond its viewport", layout.height > reader.height)
-      // Public native navigation, not a claim about a touch gesture or semantic-string visibility.
-      reader.bringPointIntoView(expected.length)
-    }
-    composeRule.runOnIdle {
-      val reader = nativeReaders().single()
-      assertTrue("Native navigation must actually scroll", reader.scrollY > 0)
-      val layout = checkNotNull(reader.layout)
-      val start = expected.lastIndexOf(tail)
-      assertTrue(start >= 0)
-      val bounds = FloatArray(tail.length * 4)
-      layout.fillCharacterBounds(start, start + tail.length, bounds, 0)
-      val clip = Rect()
-      val offset = Point()
-      assertTrue(reader.isShown && reader.getGlobalVisibleRect(clip, offset))
-      val viewportLeft = offset.x + reader.scrollX
-      val viewportTop = offset.y + reader.scrollY
-      assertTrue("The finite reader must be wholly on screen", clip.contains(viewportLeft, viewportTop, viewportLeft + reader.width, viewportTop + reader.height))
-      val paddedClip =
-        RectF(
-          (viewportLeft + reader.totalPaddingLeft).toFloat(),
-          (viewportTop + reader.totalPaddingTop).toFloat(),
-          (viewportLeft + reader.width - reader.totalPaddingRight).toFloat(),
-          (viewportTop + reader.height - reader.totalPaddingBottom).toFloat(),
-        )
-      assertTrue(paddedClip.intersect(RectF(clip)))
-      for (index in tail.indices) {
-        if (tail[index].isWhitespace()) continue
-        val line = layout.getLineForOffset(start + index)
-        assertTrue(layout.getLineStart(line) <= start + index && start + index < layout.getLineVisibleEnd(line))
-        assertEquals(0, layout.getEllipsisCount(line))
-        val base = index * 4
-        val glyph =
-          RectF(
-            bounds[base] + reader.totalPaddingLeft + offset.x,
-            bounds[base + 1] + reader.totalPaddingTop + offset.y,
-            bounds[base + 2] + reader.totalPaddingLeft + offset.x,
-            bounds[base + 3] + reader.totalPaddingTop + offset.y,
-          )
-        assertTrue((base until base + 4).all { bounds[it].isFinite() })
-        assertTrue(glyph.width() > 0 && glyph.height() > 0)
-        assertTrue("Tail glyph $index must be wholly inside $paddedClip, was $glyph", paddedClip.contains(glyph))
-      }
-      val clipboard = app.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-      try {
-        assertTrue(reader.onTextContextMenuItem(android.R.id.selectAll))
-        assertEquals(0, minOf(reader.selectionStart, reader.selectionEnd))
-        assertEquals(expected.length, maxOf(reader.selectionStart, reader.selectionEnd))
-        assertTrue(reader.onTextContextMenuItem(android.R.id.copy))
-        assertEquals(
-          expected,
-          clipboard.primaryClip
-            ?.getItemAt(0)
-            ?.text
-            ?.toString(),
-        )
-        assertEquals(expected, reader.text.toString())
-      } finally {
-        clipboard.clearPrimaryClip()
-      }
-      println("FULL_MESSAGE_NATIVE utf16=${expected.length} viewport=${reader.width}x${reader.height} layoutHeight=${layout.height} scrollY=${reader.scrollY} tail=visible fullRangeCopy=Robolectric-shadow")
     }
   }
 

@@ -16,6 +16,9 @@ import android.util.TypedValue
 import android.view.Gravity
 import android.widget.TextView
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -26,32 +29,47 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.absoluteOffset
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.LastPage
 import androidx.compose.material.icons.automirrored.filled.NavigateBefore
 import androidx.compose.material.icons.automirrored.filled.NavigateNext
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.AbsoluteAlignment
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.round
 import androidx.compose.ui.viewinterop.AndroidView
+import kotlin.math.roundToInt
 
 internal fun chatMessagePlainText(content: List<ChatMessageContent>): String =
   content
@@ -93,6 +111,13 @@ internal fun ChatMessageActionHost(
   var menuExpanded by remember { mutableStateOf(false) }
   var selectText by remember { mutableStateOf(false) }
   var pressedAt by remember { mutableStateOf(Offset.Zero) }
+  // Very long texts keep the paged reader; everything else is selected where it is read.
+  val selectInPlace = remember(text) { chatTextLayoutRanges(text).size <= 1 }
+  val selecting = selectText && selectInPlace
+  val currentContent by rememberUpdatedState(content)
+  // Moving the message in and out of the selection container keeps its open details and scroll positions.
+  val message = remember { movableContentOf { currentContent() } }
+  BackHandler(enabled = selecting) { selectText = false }
 
   Box(
     modifier =
@@ -102,12 +127,47 @@ internal fun ChatMessageActionHost(
             pressedAt = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial).position
           }
         }.combinedClickable(
+          // While selecting, holding a word belongs to the text, not to the menu.
+          enabled = !selecting,
           onClick = {},
           onLongClick = { menuExpanded = true },
           onLongClickLabel = nativeString("Message actions"),
         ),
   ) {
-    content()
+    if (selecting) {
+      // Drawn over the message: a taller message would move the words being selected.
+      var hiddenBelow by remember { mutableIntStateOf(0) }
+      Box(
+        modifier =
+          Modifier
+            .onGloballyPositioned { message ->
+              val visibleBottom = message.boundsInWindow().bottom - message.positionInWindow().y
+              hiddenBelow = (message.size.height - visibleBottom.roundToInt()).coerceIn(0, message.size.height)
+            }.border(1.dp, ClawTheme.colors.accent, RoundedCornerShape(8.dp)),
+      ) {
+        SelectionContainer { message() }
+        Surface(
+          onClick = { selectText = false },
+          modifier =
+            Modifier
+              .align(Alignment.BottomEnd)
+              .offset { IntOffset(0, -hiddenBelow) }
+              .layout { measurable, _ ->
+                // Takes no space, so a message smaller than the button keeps its size.
+                val button = measurable.measure(Constraints())
+                layout(0, 0) { button.placeRelative(-button.width, -button.height) }
+              }.padding(4.dp),
+          shape = RoundedCornerShape(16.dp),
+          color = ClawTheme.colors.surfaceRaised,
+          contentColor = ClawTheme.colors.text,
+          border = BorderStroke(1.dp, ClawTheme.colors.accent),
+        ) {
+          Text(nativeString("Done"), modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp), style = ClawTheme.type.caption)
+        }
+      }
+    } else {
+      message()
+    }
     Box(modifier = Modifier.align(AbsoluteAlignment.TopLeft).absoluteOffset { pressedAt.round() }) {
       AppDropdownMenu(
         expanded = menuExpanded,
@@ -161,7 +221,7 @@ internal fun ChatMessageActionHost(
     }
   }
 
-  if (selectText) {
+  if (selectText && !selectInPlace) {
     ChatTextReaderDialog(
       text = text,
       title = nativeString("Select text"),

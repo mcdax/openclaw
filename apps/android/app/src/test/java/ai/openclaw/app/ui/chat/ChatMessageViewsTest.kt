@@ -11,7 +11,6 @@ import ai.openclaw.app.ui.design.ClawDesignTheme
 import ai.openclaw.app.ui.design.ClawTheme
 import android.content.ClipboardManager
 import android.content.Intent
-import android.graphics.Rect
 import android.provider.Settings
 import android.view.View
 import android.view.ViewGroup
@@ -385,15 +384,10 @@ class ChatMessageViewsTest {
       composeRule.onNode(hasText(label) and hasClickAction()).assertExists()
     }
     composeRule.onNodeWithText("Select text").performClick()
-    composeRule.onAllNodesWithText("user body").assertCountEquals(1)
-    composeRule.runOnIdle {
-      val reader = nativeReaders().single()
-      assertEquals("user body", reader.text.toString())
-      assertTrue(reader.isShown && reader.width > 0 && reader.height > 0)
-      assertTrue(reader.getGlobalVisibleRect(Rect()))
-    }
+    composeRule.onAllNodesWithText("user body", useUnmergedTree = true).assertCountEquals(1)
+    composeRule.runOnIdle { assertTrue("The message is selected in place, without a second copy", nativeReaders().isEmpty()) }
     composeRule.onNode(hasText("Done") and hasClickAction()).performClick()
-    composeRule.runOnIdle { assertTrue(nativeReaders().isEmpty()) }
+    composeRule.onNodeWithText("Done").assertDoesNotExist()
 
     assistantBubble.performSemanticsAction(SemanticsActions.OnLongClick) { action -> action() }
     composeRule.onNode(hasText("Listen") and hasClickAction()).assertExists()
@@ -1173,6 +1167,57 @@ class ChatMessageViewsTest {
 
     composeRule.onNodeWithText("Run this:", useUnmergedTree = true).performTouchInput { longClick() }
     composeRule.onNodeWithText("Select text").assertExists()
+  }
+
+  @Test
+  @Config(shadows = [HiddenMagnifier::class])
+  fun selectTextSelectsInsideTheMessageUntilDone() {
+    composeRule.setContent {
+      ClawDesignTheme {
+        ChatMessageActionHost(text = "First **bold** line\n\nSecond line", onReply = {}, modifier = Modifier.testTag("message")) {
+          ChatMarkdown("First **bold** line\n\nSecond line", textColor = ClawTheme.colors.text)
+        }
+      }
+    }
+    val first = composeRule.onNodeWithText("First bold line", useUnmergedTree = true)
+    val second = composeRule.onNodeWithText("Second line", useUnmergedTree = true)
+
+    val bounds = composeRule.onNodeWithTag("message").fetchSemanticsNode().boundsInRoot
+    first.performTouchInput { longClick(centerLeft + Offset(4f, 0f)) }
+    composeRule.onNodeWithText("Select text").performClick()
+    composeRule.runOnIdle { assertTrue(nativeReaders().isEmpty()) }
+    assertEquals("Selecting must not move the chat", bounds, composeRule.onNodeWithTag("message").fetchSemanticsNode().boundsInRoot)
+
+    first.performTouchInput { longClick(centerLeft + Offset(4f, 0f)) }
+    composeRule.onNodeWithText("Reply").assertDoesNotExist()
+    assertEquals("First", copySelection())
+
+    val distance = second.fetchSemanticsNode().positionInRoot.y - first.fetchSemanticsNode().positionInRoot.y
+    first.performTouchInput {
+      down(centerLeft + Offset(4f, 0f))
+      advanceEventTime(viewConfiguration.longPressTimeoutMillis + 100)
+      moveTo(centerRight + Offset(0f, distance))
+      up()
+    }
+    assertEquals("First bold line\nSecond line", copySelection())
+
+    composeRule.onNodeWithText("Done").performClick()
+    first.performTouchInput { longClick() }
+    composeRule.onNodeWithText("Reply").assertExists()
+  }
+
+  @Test
+  fun selectTextKeepsThePagedReaderForVeryLongMessages() {
+    val text = "word ".repeat(4_000)
+    composeRule.setContent {
+      ClawDesignTheme {
+        ChatMessageActionHost(text = text, onReply = {}) { Box(Modifier.size(200.dp).testTag("long")) }
+      }
+    }
+
+    composeRule.onNodeWithTag("long", useUnmergedTree = true).performTouchInput { longClick() }
+    composeRule.onNodeWithText("Select text").performClick()
+    composeRule.runOnIdle { assertEquals(1, nativeReaders().size) }
   }
 
   @OptIn(ExperimentalTestApi::class)
